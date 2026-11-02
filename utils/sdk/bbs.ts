@@ -41,6 +41,10 @@ export const bbsClient = {
     const { AssetService } = await import("@bass/bbs-sdk-fetch/apis/AssetService");
     return throughBbsProxy(new AssetService(bbsConfiguration));
   }),
+  badge: deferBbsService(async () => {
+    const { BadgeService } = await import("@bass/bbs-sdk-fetch/apis/BadgeService");
+    return throughBbsProxy(new BadgeService(bbsConfiguration));
+  }),
   account: deferBbsService(async () => {
     const { AccountService } = await import("@bass/bbs-sdk-fetch/apis/AccountService");
     return throughBbsProxy(new AccountService(bbsConfiguration));
