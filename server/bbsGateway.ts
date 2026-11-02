@@ -8,7 +8,7 @@ const refreshPath = "/v1/user/auth/refresh-token";
 const loginPath = "/v1/user/auth/login";
 const logoutPath = "/v1/user/auth/logout";
 const refreshBeforeMs = 30_000;
-const bffRequestTimeoutMs = 3_000;
+const bffRequestTimeoutMs = 10_000;
 const maxBffRequestBodyBytes = 1_024 * 1_024;
 const refreshPromises = new Map<string, Promise<TrebleSession | undefined>>();
 
