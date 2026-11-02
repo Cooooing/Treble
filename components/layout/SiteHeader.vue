@@ -74,10 +74,19 @@ function normalizeCity(value?: string): string | undefined {
 }
 
 async function syncClientAccount() {
-  // SSR seeds the first client render. Once a client-side settings action has
-  // updated the account, it is newer than every subsequently navigated SSR snapshot.
+  // SSR seeds the first client render. Reconcile it once after hydration so a
+  // stale SSR snapshot cannot keep an obsolete avatar URL for the whole visit.
   if (!currentAccount.value && pageContext.user) setCurrentAccount(pageContext.user);
-  if (!currentAccount.value && pageContext.sessionRestoreRequired) {
+  if (currentAccount.value) {
+    try {
+      await restoreCurrentUser();
+    } catch {
+      // Keep the SSR snapshot: a transient restore failure is not a logout.
+    }
+    return;
+  }
+
+  if (pageContext.sessionRestoreRequired) {
     try {
       await restoreCurrentUser();
     } catch {
