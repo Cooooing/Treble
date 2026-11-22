@@ -33,6 +33,7 @@ import {
 import { currentAccount, restoreCurrentUser, setCurrentAccount } from "@/services/sessionState";
 import { openWorkCountdownSettings } from "@/services/workCountdown";
 import { bbsClient } from "@/utils/sdk";
+import { visibleLocationPart } from "@/utils/location";
 import { applyTheme, defaultTheme, getStoredTheme, type Theme } from "@/utils/theme";
 
 const pageContext = usePageContext();
@@ -65,12 +66,7 @@ const menus = computed(() => [
 ]);
 
 function normalizeCity(value?: string): string | undefined {
-  const city = value?.trim();
-  if (!city) return undefined;
-  if (["0", "null", "undefined", "未知", "内网IP", "局域网", "本地", "保留地址", "N/A"].includes(city)) {
-    return undefined;
-  }
-  return city;
+  return visibleLocationPart(value);
 }
 
 async function syncClientAccount() {

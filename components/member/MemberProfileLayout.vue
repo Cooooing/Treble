@@ -7,6 +7,7 @@ import Icon from "@/components/ui/Icon.vue";
 import { message } from "@/components/feedback/message";
 import { currentAccount } from "@/services/sessionState";
 import { fromNow } from "@/utils/date";
+import { visibleLocationPart } from "@/utils/location";
 import { memberDisplayName } from "@/utils/member";
 import { bbsClient } from "@/utils/sdk";
 import type { Profile } from "@bass/bbs-sdk-fetch/models/Profile";
@@ -46,7 +47,8 @@ const tabs = [
 const href = (suffix: string) => `/member/${props.profile.account?.name}${suffix}`;
 const location = () =>
   [props.profile.location?.country, props.profile.location?.province, props.profile.location?.city]
-    .filter(Boolean)
+    .map(visibleLocationPart)
+    .filter((value): value is string => Boolean(value))
     .join(" · ");
 const pointsHref = computed(() => `/member/${props.profile.account?.name}/points`);
 

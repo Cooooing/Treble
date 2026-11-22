@@ -10,6 +10,7 @@ import ProfileImageCropper from "@/components/profile/ProfileImageCropper.vue";
 import { message } from "@/components/feedback/message";
 import { logout } from "@/services/auth";
 import { currentAccount, setCurrentAccount } from "@/services/sessionState";
+import { visibleLocationPart } from "@/utils/location";
 import { ApiError, bbsClient } from "@/utils/sdk";
 import { createClientIdentifier } from "@/utils/sdk/shared";
 
@@ -77,7 +78,11 @@ const validPassword = () =>
   /[A-Za-z]/.test(password.next) &&
   /[0-9]/.test(password.next);
 const locationText = computed(
-  () => [location.country, location.province, location.city].filter(Boolean).join(" · ") || "暂未识别到位置",
+  () =>
+    [location.country, location.province, location.city]
+      .map(visibleLocationPart)
+      .filter((value): value is string => Boolean(value))
+      .join(" · ") || "暂未识别到位置",
 );
 const publicLocationLabel = computed(
   () => `公开位置（${locationText.value === "暂未识别到位置" ? "未知" : locationText.value}）`,
@@ -478,7 +483,14 @@ onMounted(() => void load().catch(() => message.error("设置加载失败，请�
               <label for="settings-points-target">收款账号名</label>
               <input id="settings-points-target" v-model="transfer.targetName" autocomplete="off" type="text" />
               <label for="settings-points-amount">积分数量</label>
-              <input id="settings-points-amount" v-model="transfer.amount" inputmode="numeric" min="1" step="1" type="number" />
+              <input
+                id="settings-points-amount"
+                v-model="transfer.amount"
+                inputmode="numeric"
+                min="1"
+                step="1"
+                type="number"
+              />
               <label for="settings-points-remark">备注（选填）</label>
               <input id="settings-points-remark" v-model="transfer.remark" maxlength="200" type="text" />
               <button :disabled="transferringPoints" class="green fn-right" type="button" @click="transferPoints">
