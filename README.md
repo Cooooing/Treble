@@ -1,109 +1,133 @@
 # Treble
 
-Treble 是 BBS 的 SSR 前端。它只消费相邻 Bass 工作区本地生成的
-`@bass/bbs-sdk-fetch`。
+Treble 是 Bass 社区平台的 SSR Web 客户端，提供社区浏览、账户会话、内容互动、通知与实时消息界面；业务数据和业务规则始终由 Bass 服务处理。
 
-## 请求与认证边界
+Treble 不会将 Bass access token 或 refresh token 交给浏览器。浏览器只持有 HttpOnly 会话标识与 CSRF Cookie，Node 网关在服务端保存并使用双 token。
 
-```
-浏览器 ── /api/bbs/v1/... ──> Treble BBS 网关 ──> Bass BBS BFF
-                                   │
-                                   └── Redis：sid 对应的 Bass 双 Token
-```
+## 架构
 
-浏览器只持有 HttpOnly 的 `treble.sid` 和 CSRF Cookie。网关从 Redis 读取
-Bass access/refresh token，负责注入 `Authorization`、刷新 token、CSRF 与请求 ID。
-页面 SSR 可恢复当前安全账户资料，但不会把 sid 或 token 写入 HTML。
-
-Redis 断开时会以有上限的退避策略自动重连；请求快速返回暂时不可用，不会堆积在离线队列中，也不会因认证服务短暂故障清除浏览器 sid。Redis 采用 AOF 每秒持久化，以保留普通重启前已确认的会话。
-
-## 目录
-
-| 目录          | 职责                                                                     |
-| ------------- | ------------------------------------------------------------------------ |
-| `pages/`      | Vike 文件路由、页面数据加载、SSR 用户恢复与私有页守卫。                  |
-| `layouts/`    | 唯一全局页面壳：顶栏、内容区和页脚。                                     |
-| `components/` | 可复用 Vue 视图组件；不承载 BFF 协议或会话逻辑。                         |
-| `services/`   | 按认证、内容、评论、社区划分的薄业务组合层；入参与返回值来自 SDK。       |
-| `utils/sdk/`  | 唯一的生成 SDK 客户端、同源代理 URL、BFF envelope 和错误处理中间件。     |
-| `utils/auth/` | 浏览器当前账户的非敏感 UI 状态。                                         |
-| `server/`     | Express/Photon 入口、BBS 网关与 Redis sid 会话。                         |
-| `assets/`     | 唯一的前端资源目录：主题 CSS、图片和图标精灵均由 Vite 构建并带版本指纹。 |
-| `build/`      | Vite 插件与依赖预构建配置。                                              |
-| `types/`      | Vue 与全局 TypeScript 声明。                                             |
-
-`dist/`、`node_modules/`、`.gitnexus/`、IDE 配置、agent 上下文和本机 `.env`
-都不是源码，必须保持未跟踪。
-
-### 资源与样式约定
-
-`assets/site/` 是页面静态资源与全局样式的唯一入口：图片通过模块 import，
-图标精灵通过 `?url` 注入，样式从 `assets/site/styles/site.css` 统一加载。
-项目不使用 `public/` 作为第二个静态文件根目录，也不保留 Less 或 Tailwind；组件样式
-只使用原生 CSS，且颜色、间距和主题状态引用全局语义变量。
-
-## 本地开发
-
-先在 Bass 生成 BBS SDK：
-
-```sh
-make -C ../Bass/app/bbs sdk-typescript-fetch
+```mermaid
+flowchart LR
+  browser[浏览器] -->|同源 /api/bbs/v1| treble[Treble SSR / Node 网关]
+  treble -->|HTTP| bff[Bass bff_bbs]
+  bff -->|gRPC| domain[Bass 领域服务]
+  treble -->|sid 映射双 token| redis[Redis 会话存储]
+  browser -->|WebSocket| realtime[Bass realtime_node]
 ```
 
-然后在 Treble 创建本机配置并启动：
+| 边界            | 职责                                                                               |
+| --------------- | ---------------------------------------------------------------------------------- |
+| 浏览器          | 渲染页面、调用同源 `/api/bbs/v1/...`、保存非敏感 UI 状态。                         |
+| Treble 网关     | 校验 CSRF、生成请求 ID、保存服务端会话、注入 Authorization，并在需要时刷新 token。 |
+| `bff_bbs`       | 对外 HTTP 协议适配、账户与社区读模型聚合。                                         |
+| Bass 领域服务   | 账户、内容、通知、消息及其他业务事实。                                             |
+| Redis           | 仅保存 Treble `sid` 与 Bass 双 token 的映射，不向浏览器或公网暴露。                |
+| `realtime_node` | 向浏览器提供实时通知和私信连接。                                                   |
 
-```sh
+登录成功后，若地址携带合法的站内 `next` 参数，Treble 返回该页面；未指定、非法或跨站地址均返回首页。
+
+## 仓库结构
+
+```text
+Treble/
+|- pages/       # Vike 路由、页面数据加载与 SSR 守卫
+|- components/  # 可复用 Vue 界面
+|- services/    # 面向页面的认证、内容、通知与实时状态组合
+|- utils/sdk/   # Bass BFF 生成 SDK、代理路径和响应处理
+|- server/      # Express/Photon 入口、BFF 网关和 Redis 会话仓库
+|- assets/      # 全局样式、图片和图标资源
+|- build/       # Vite 配置与构建插件
+`- types/       # 应用类型声明
+```
+
+`@bass/bbs-sdk-fetch` 由相邻 Bass 工作区生成。不要手动修改 SDK 产物；Bass API 契约变化后重新生成 SDK。
+
+## 快速开始
+
+### 前置条件
+
+- Node.js `22`
+- pnpm `10`
+- Docker Engine 与 Docker Compose v2
+- 一个相邻的 [Bass](https://github.com/Cooooing/Bass) 工作区，用于生成 BFF SDK 并启动后端服务
+
+建议目录布局：
+
+```text
+workspace/
+|- Bass/
+`- Treble/
+```
+
+### 1. 准备 Bass
+
+按照 [Bass 快速开始](https://github.com/Cooooing/Bass#快速开始) 创建本地环境、启动 middleware，并将开发配置同步到 Consul。至少启动 `bff_bbs` 及其使用的领域服务；需要通知与私信实时更新时，同时启动 `realtime_node`。
+
+首次使用时在 Bass 根目录生成 BFF SDK：
+
+```bash
+cd ../Bass
+make init
+make sdk
+```
+
+`make init` 只需在开发机器上全局执行一次。Bass API 契约更新后再次运行 `make sdk`；Treble 会监听相邻工作区的 SDK 源码。
+
+### 2. 创建 Treble 配置
+
+```bash
+cd ../Treble
 cp .env.example .env
+```
+
+开发环境至少填写以下变量：
+
+| 变量                | 说明                                                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `BBS_BFF_URL`       | Bass `bff_bbs` HTTP 地址；本地默认 `http://127.0.0.1:8001`。                                                 |
+| `REDIS_URL`         | Treble 私有会话 Redis。连接 Bass middleware 时使用 `redis://:<URL 编码的 REDIS_PASSWORD>@127.0.0.1:6379/0`。 |
+| `REALTIME_NODE_URL` | 浏览器可访问的 `realtime_node` 地址；本地默认 `http://127.0.0.1:8020`。                                      |
+| `PORT`              | Treble HTTP 端口；默认 `2324`。                                                                              |
+| `BASS_REPO`         | Bass 不在相邻 `../Bass` 时指定其本地路径。                                                                   |
+
+`REDIS_URL` 使用的密码必须与 Bass `ops/docker/.middleware.env` 中的 `REDIS_PASSWORD` 一致。密码包含 `@`、`:`、`/` 等 URL 保留字符时必须编码。`.env` 只供本机 Node 进程读取，不能提交到 Git。
+
+### 3. 安装并启动
+
+```bash
 pnpm install
 pnpm dev
 ```
 
-`BASS_REPO` 未设置时，默认使用相邻的 `../Bass`。Vite 会直接读取并监听
-`common/proto/gen-sdk/typescript-fetch/bff_bbs/src`；重新生成 SDK 后应刷新浏览器。
+打开 `http://127.0.0.1:2324`。在 Bass Consul UI 中确认后端服务已加入本地环境；浏览器 Network 面板中的 BFF 请求应使用 `/api/bbs/v1/...`，而不是直接访问 BFF 地址。
 
-`.env` 仅供本机 Node 服务读取，至少配置：
+## 开发与验证
 
-| 变量                | 用途                                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| `BBS_BFF_URL`       | 唯一 BBS BFF 地址，开发默认 `http://127.0.0.1:8001`。                                            |
-| `REALTIME_NODE_URL` | 可选的浏览器直连 realtime node 地址；Treble 在运行时公开该地址，生产环境使用 Node 负载均衡入口。 |
-| `REDIS_URL`         | Treble 私有 Redis，会话存储使用。                                                                |
-| `PORT`              | Treble Node 服务端口，默认 `2324`。                                                              |
-| `BASS_REPO`         | 可选的 Bass 本地仓库路径。                                                                       |
-
-不要把真实密码、token 或机器绝对路径提交到 Git；只更新 `.env.example` 中的脱敏示例。
-
-## 验证与构建
-
-```sh
-pnpm format:check
-pnpm lint
-pnpm typecheck
-pnpm build
-pnpm preview
+```bash
+pnpm format:check  # 检查 Prettier 格式
+pnpm lint          # 检查 ESLint 规则
+pnpm typecheck     # 检查 TypeScript 类型
+pnpm build         # 构建 SSR 客户端与 Node 服务
+pnpm preview       # 预览构建结果
 ```
 
-日常编辑可运行 `pnpm format` 自动格式化，或运行 `pnpm lint:fix` 修复 ESLint
-能够安全自动修复的问题。项目根目录的 `.editorconfig` 提供跨编辑器的一致缩进、
-换行和字符集约定。
+`prettier.config.js` 是 Vue 与 TypeScript 的唯一格式化配置。`dist/`、`node_modules/`、本机 `.env` 和 IDE 状态均不进入版本控制。
 
-### 编辑器统一格式化
+网关请求会带有 `X-Treble-Proxy-Request-ID`。使用该值可在 Treble、BFF 与 Bass 服务日志之间关联一次请求。
 
-项目中的 `prettier.config.js` 是所有文件（包括 `.vue`）的唯一 formatter 配置，确保 IDEA
-和 VS Code 的结果完全一致。Prettier 的 Vue 模板换行规则不可按单个标签微调；不要改用 IDE
-原生 formatter，否则会重新引入团队格式差异。
+## 部署
 
-VS Code 会读取提交的 `.vscode/settings.json`；安装推荐的 Prettier、ESLint 与 Volar 扩展后，
-保存即格式化并运行 ESLint 自动修复。
+先在可访问 Bass 生成 SDK 的构建环境完成构建，再创建容器镜像：
 
-IDEA 中在 **Settings → Languages & Frameworks → JavaScript → Prettier** 选择
-**Automatic Prettier configuration**，并在 **Settings → Tools → Actions on Save** 启用
-**Run Prettier**。在 ESLint 页面选择 **Automatic ESLint configuration**，再启用
-**Run eslint --fix**。不要启用 IDEA 的 **Reformat code** 作为 Vue formatter。
+```bash
+pnpm build
+docker build -t treble .
+```
 
-开发环境在浏览器 Network 中应能看到 `/api/bbs/v1/...` 请求和
-`X-Treble-Proxy-Request-ID`，可用同一请求 ID 在 Treble 与 Bass 日志中关联排查。
+运行容器时通过环境变量提供 `BBS_BFF_URL`、`REDIS_URL`、`REALTIME_NODE_URL` 和 `PORT`。生产环境使用 HTTPS、受保护的 Redis、独立密钥和可公开访问的 realtime 入口；不要将 `.env` 复制进镜像。
 
-容器镜像仅封装已构建的 `dist/`，因此先在有本地 Bass SDK 的环境执行 `pnpm build`，
-再执行 `docker build -t treble .`。运行时通过容器环境变量提供 `BBS_BFF_URL`、
-`REDIS_URL`、`PORT` 与 `REALTIME_NODE_URL`，不复制 `.env` 到镜像。
+## 延伸阅读
+
+- [Bass 后端平台](https://github.com/Cooooing/Bass)
+- [Bass 中间件 Compose](https://github.com/Cooooing/Bass/blob/dev/ops/docker/compose-middleware.yaml)
+- [Treble 本机配置示例](.env.example)
