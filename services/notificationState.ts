@@ -19,7 +19,7 @@ function notificationChannel() {
 
 export function refreshUnreadNotificationCount() {
   refreshPromise ??= bbsClient.notification
-    .countUnread({ body: {} })
+    .countUnreadNotifications({ body: {} })
     .then((response) => {
       unreadNotificationCount.value = Number(response.count || 0);
     })

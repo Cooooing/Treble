@@ -21,11 +21,11 @@ export async function data(pageContext: PageContextServer): Promise<Data> {
   try {
     const [article, comments, latest, hottest, postscripts] = await Promise.all([
       bbsClient.article
-        .get({
+        .getArticle({
           getArticleReq: { articleId: pageContext.routeParams.id, publishStatus: "ARTICLE_PUBLISH_STATUS_PUBLISHED" },
         })
         .then((response) => response.article),
-      bbsClient.comment.listThreads({
+      bbsClient.comment.listCommentThreads({
         listCommentThreadsReq: {
           articleId: pageContext.routeParams.id,
           order: "COMMENT_ORDER_HOTTEST",
@@ -34,7 +34,7 @@ export async function data(pageContext: PageContextServer): Promise<Data> {
         },
       }),
       bbsClient.article
-        .list({
+        .listArticles({
           listArticlesReq: {
             page: pageRequest(1, 6),
             query: { order: "ARTICLE_ORDER_NEWEST" },
@@ -42,7 +42,7 @@ export async function data(pageContext: PageContextServer): Promise<Data> {
         })
         .then((response) => response.rows || []),
       bbsClient.article
-        .list({
+        .listArticles({
           listArticlesReq: {
             page: pageRequest(1, 6),
             query: { order: "ARTICLE_ORDER_HOTTEST" },
@@ -50,7 +50,7 @@ export async function data(pageContext: PageContextServer): Promise<Data> {
         })
         .then((response) => response.rows || []),
       bbsClient.postscript
-        .list({ listPostscriptsReq: { articleId: pageContext.routeParams.id } })
+        .listPostscripts({ listPostscriptsReq: { articleId: pageContext.routeParams.id } })
         .then((response) => response.rows || []),
     ]);
     return { article, comments, latest, hottest, postscripts };

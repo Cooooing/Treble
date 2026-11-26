@@ -47,7 +47,7 @@ function isDefaultGroup(group?: Group) {
 
 async function load() {
   try {
-    const response = await bbsClient.emoji.list({ listEmojiGroupsReq: { query: query.value.trim() } });
+    const response = await bbsClient.emoji.listEmojiGroups({ listEmojiGroupsReq: { query: query.value.trim() } });
     groups.value = [...(response.rows || [])].sort(
       (left, right) => Number(isDefaultGroup(right)) - Number(isDefaultGroup(left)),
     );
@@ -103,7 +103,7 @@ async function createGroup() {
   const name = creatingName.value.trim();
   if (!name) return;
   try {
-    const response = await bbsClient.emoji.createGroup({ createEmojiGroupReq: { name } });
+    const response = await bbsClient.emoji.createEmojiGroup({ createEmojiGroupReq: { name } });
     if (response.group) {
       groups.value.push(response.group);
       selectedGroupID.value = response.group.id;
@@ -125,7 +125,7 @@ async function upload(event: Event) {
       const progress = message.loading(`正在上传 ${index + 1}/${files.length} 个表情…`);
       try {
         const image = await uploadMarkdownImageAsset(file);
-        await bbsClient.emoji.addItem({
+        await bbsClient.emoji.addEmojiItem({
           addEmojiItemReq: { groupId: selectedGroup.value?.id, assetId: image.assetId, name: image.name },
         });
         succeeded++;
@@ -145,7 +145,7 @@ async function upload(event: Event) {
 async function renameGroup(group: Group) {
   if (!group.id || !group.name?.trim()) return;
   try {
-    await bbsClient.emoji.renameGroup({ renameEmojiGroupReq: { groupId: group.id, name: group.name.trim() } });
+    await bbsClient.emoji.renameEmojiGroup({ renameEmojiGroupReq: { groupId: group.id, name: group.name.trim() } });
   } catch (error) {
     message.error(error instanceof Error ? error.message : "修改分组失败");
   } finally {
@@ -174,7 +174,7 @@ function setGroupInput(groupID: string | undefined, element: Element | null) {
 async function renameItem(item: Item) {
   if (!item.id || !item.name?.trim()) return;
   try {
-    await bbsClient.emoji.renameItem({ renameEmojiItemReq: { itemId: item.id, name: item.name.trim() } });
+    await bbsClient.emoji.renameEmojiItem({ renameEmojiItemReq: { itemId: item.id, name: item.name.trim() } });
   } catch (error) {
     message.error(error instanceof Error ? error.message : "修改表情别名失败");
   } finally {
@@ -203,7 +203,7 @@ function setItemInput(itemID: string | undefined, element: Element | null) {
 async function deleteGroup(group: Group) {
   if (!group.id || !window.confirm(`确定删除分组“${groupName(group)}”及其中表情吗？`)) return;
   try {
-    await bbsClient.emoji.deleteGroup({ deleteEmojiGroupReq: { groupId: group.id } });
+    await bbsClient.emoji.deleteEmojiGroup({ deleteEmojiGroupReq: { groupId: group.id } });
     await load();
   } catch (error) {
     message.error(error instanceof Error ? error.message : "删除分组失败");
@@ -213,7 +213,7 @@ async function deleteGroup(group: Group) {
 async function deleteItem(item: Item) {
   if (!item.id) return;
   try {
-    await bbsClient.emoji.deleteItem({ deleteEmojiItemReq: { itemId: item.id } });
+    await bbsClient.emoji.deleteEmojiItem({ deleteEmojiItemReq: { itemId: item.id } });
     await load();
   } catch (error) {
     message.error(error instanceof Error ? error.message : "移除表情失败");
@@ -222,7 +222,7 @@ async function deleteItem(item: Item) {
 
 async function reorderGroups(ids: string[]) {
   try {
-    await bbsClient.emoji.reorderGroups({ reorderEmojiGroupsReq: { groupIds: ids } });
+    await bbsClient.emoji.reorderEmojiGroups({ reorderEmojiGroupsReq: { groupIds: ids } });
   } catch (error) {
     message.error(error instanceof Error ? error.message : "分组重排失败");
     await load();
@@ -233,7 +233,7 @@ async function reorderItems(ids: string[]) {
   const group = selectedGroup.value;
   if (!group?.id) return;
   try {
-    await bbsClient.emoji.reorderItems({ reorderEmojiItemsReq: { groupId: group.id, itemIds: ids } });
+    await bbsClient.emoji.reorderEmojiItems({ reorderEmojiItemsReq: { groupId: group.id, itemIds: ids } });
   } catch (error) {
     message.error(error instanceof Error ? error.message : "表情重排失败");
     await load();
@@ -284,7 +284,7 @@ async function moveItemToGroup(target: Group) {
   emit("dragend");
   if (!itemID || !target.id || target.id === selectedGroup.value?.id) return;
   try {
-    await bbsClient.emoji.moveItem({ moveEmojiItemReq: { itemId: itemID, groupId: target.id } });
+    await bbsClient.emoji.moveEmojiItem({ moveEmojiItemReq: { itemId: itemID, groupId: target.id } });
     await load();
     selectedGroupID.value = target.id;
   } catch (error) {
@@ -295,7 +295,7 @@ async function moveItemToGroup(target: Group) {
 async function createShare() {
   if (!selectedGroup.value?.id) return;
   try {
-    const response = await bbsClient.emoji.createShare({ createEmojiShareReq: { groupId: selectedGroup.value.id } });
+    const response = await bbsClient.emoji.createEmojiShare({ createEmojiShareReq: { groupId: selectedGroup.value.id } });
     if (!response.code) throw new Error("分享码生成失败。");
     if (await writeClipboardText(response.code)) {
       message.success("分享码已复制，七天内有效。");
@@ -311,7 +311,7 @@ async function importShare() {
   try {
     const code = (await readClipboardText()).trim();
     if (!code) throw new Error("剪贴板没有分享码。");
-    await bbsClient.emoji.importShare({ importEmojiShareReq: { code } });
+    await bbsClient.emoji.importEmojiShare({ importEmojiShareReq: { code } });
     await load();
     message.success("表情分组已导入。");
   } catch (error) {

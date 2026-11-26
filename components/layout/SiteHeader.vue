@@ -142,7 +142,7 @@ async function signOut() {
 }
 
 async function issueRealtimeTicket(): Promise<RealtimeTicket | undefined> {
-  const response = await bbsClient.realtime.createTicket({ body: {} });
+  const response = await bbsClient.realtime.createRealtimeTicket({ body: {} });
   if (!response.ticket || !response.path) return undefined;
   return { ticket: response.ticket, path: response.path };
 }
@@ -212,7 +212,7 @@ onMounted(async () => {
   await syncClientAccount();
   if (!account.value) {
     try {
-      guestCity.value = normalizeCity((await bbsClient.location.getCurrent({ body: {} })).location?.city);
+      guestCity.value = normalizeCity((await bbsClient.location.getCurrentLocation({ body: {} })).location?.city);
     } catch {
       guestCity.value = undefined;
     }

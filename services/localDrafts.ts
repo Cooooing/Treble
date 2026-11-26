@@ -17,6 +17,10 @@ interface ServerArticleDraftRestoreIntent {
   type: ReqArticleTypeEnum;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 function canUseStorage() {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
@@ -33,14 +37,8 @@ function pendingServerArticleDraftRestore() {
   if (!canUseSessionStorage()) return undefined;
   try {
     const intent: unknown = JSON.parse(window.sessionStorage.getItem(restoreIntentKey) || "null");
-    if (
-      typeof intent !== "object" ||
-      intent === null ||
-      typeof intent.articleId !== "string" ||
-      typeof intent.type !== "string"
-    )
-      return undefined;
-    return intent as ServerArticleDraftRestoreIntent;
+    if (!isRecord(intent) || typeof intent.articleId !== "string" || typeof intent.type !== "string") return undefined;
+    return intent as unknown as ServerArticleDraftRestoreIntent;
   } catch {
     return undefined;
   }
@@ -50,21 +48,20 @@ function loadDraft(type: ReqArticleTypeEnum) {
   if (!canUseStorage()) return undefined;
   try {
     const draft: unknown = JSON.parse(window.localStorage.getItem(storageKey(type)) || "null");
+    const article = isRecord(draft) ? draft.article : undefined;
     if (
-      typeof draft !== "object" ||
-      draft === null ||
+      !isRecord(draft) ||
       typeof draft.id !== "string" ||
       typeof draft.updatedAt !== "string" ||
       typeof draft.savedToServer !== "boolean" ||
       !Array.isArray(draft.tagNames) ||
-      typeof draft.article !== "object" ||
-      draft.article === null ||
-      typeof draft.article.title !== "string" ||
-      typeof draft.article.content !== "string" ||
-      typeof draft.article.type !== "string"
+      !isRecord(article) ||
+      typeof article.title !== "string" ||
+      typeof article.content !== "string" ||
+      typeof article.type !== "string"
     )
       return undefined;
-    return draft as LocalArticleDraft;
+    return draft as unknown as LocalArticleDraft;
   } catch {
     return undefined;
   }

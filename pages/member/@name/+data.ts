@@ -12,7 +12,7 @@ export async function data(pageContext: PageContextServer) {
       return { profile: undefined, articles: [], error: "该用户不存在。", pageStatus: 404 as const };
     }
     try {
-      const articles = await bbsClient.article.list({
+      const articles = await bbsClient.article.listArticles({
         listArticlesReq: {
           query: { authorId: profile.profile.account?.id, publishStatus: "ARTICLE_PUBLISH_STATUS_PUBLISHED" },
           page: pageRequest(1, 20),

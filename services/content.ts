@@ -4,9 +4,9 @@ import { bbsClient } from "@/utils/sdk";
 
 export async function saveArticleDraft(article: ReqArticle, articleId?: string) {
   if (articleId) {
-    return bbsClient.article.updateDraft({ updateDraftArticleReq: { articleId, article } });
+    return bbsClient.article.updateDraftArticle({ updateDraftArticleReq: { articleId, article } });
   }
-  return bbsClient.article.createDraft({ createDraftArticleReq: { article } });
+  return bbsClient.article.createDraftArticle({ createDraftArticleReq: { article } });
 }
 
 export async function synchronizeArticleTags(
@@ -24,7 +24,7 @@ export async function synchronizeArticleTags(
     const key = name.toLocaleLowerCase();
     let tag = tagsByName.get(key);
     if (!tag) {
-      const response = await bbsClient.tag.create({
+      const response = await bbsClient.tag.createTag({
         createTagReq: {
           tag: {
             code: name,
@@ -44,24 +44,24 @@ export async function synchronizeArticleTags(
   const removedTagIds = savedTagIds.filter((id) => !tagIds.includes(id));
   const addedTagIds = tagIds.filter((id) => !savedTagIds.includes(id));
   if (removedTagIds.length) {
-    await bbsClient.tag.unbindArticle({ unbindArticleTagsReq: { articleId, tagIds: removedTagIds } });
+    await bbsClient.tag.unbindArticleTags({ unbindArticleTagsReq: { articleId, tagIds: removedTagIds } });
   }
   if (addedTagIds.length) {
-    await bbsClient.tag.bindArticle({ bindArticleTagsReq: { articleId, tagIds: addedTagIds } });
+    await bbsClient.tag.bindArticleTags({ bindArticleTagsReq: { articleId, tagIds: addedTagIds } });
   }
   return tagIds;
 }
 
 export async function publishArticle(articleId: string) {
-  await bbsClient.article.publish({ publishArticleReq: { articleId } });
+  await bbsClient.article.publishArticle({ publishArticleReq: { articleId } });
 }
 
 export async function scheduleArticle(articleId: string, scheduledAt: Date) {
-  await bbsClient.article.publish({
+  await bbsClient.article.publishArticle({
     publishArticleReq: { articleId, scheduledAt },
   });
 }
 
 export async function cancelArticleSchedule(articleId: string) {
-  await bbsClient.article.cancelPublish({ cancelPublishArticleReq: { articleId } });
+  await bbsClient.article.cancelPublishArticle({ cancelPublishArticleReq: { articleId } });
 }

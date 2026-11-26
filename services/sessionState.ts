@@ -11,7 +11,7 @@ export function setCurrentAccount(account?: RespCurrentAccount) {
 
 export async function restoreCurrentUser() {
   try {
-    const response = await bbsClient.account.getCurrent({ body: {} });
+    const response = await bbsClient.account.getCurrentAccount({ body: {} });
     setCurrentAccount(response.account);
     return response.account;
   } catch (error) {

@@ -1,14 +1,17 @@
 import { bbsClient } from "@/utils/sdk";
 import { pageRequest } from "@/utils/page";
+import type { ArticleListItem } from "@bass/bbs-sdk-fetch/models/ArticleListItem";
+import type { RespDomain } from "@bass/bbs-sdk-fetch/models/RespDomain";
+import type { RespTag } from "@bass/bbs-sdk-fetch/models/RespTag";
 import type { PageContextServer } from "vike/types";
 import { setPageStatus } from "../../pageStatus";
 
 export type Data = {
-  domain?: Awaited<ReturnType<typeof data>>["domain"];
-  articles: Awaited<ReturnType<typeof data>>["articles"];
-  domainTags: Awaited<ReturnType<typeof data>>["domainTags"];
-  sidebarTags: Awaited<ReturnType<typeof data>>["sidebarTags"];
-  domains: Awaited<ReturnType<typeof data>>["domains"];
+  domain?: RespDomain;
+  articles: ArticleListItem[];
+  domainTags: RespTag[];
+  sidebarTags: RespTag[];
+  domains: RespDomain[];
   error?: string;
   pageStatus?: 404 | 500;
 };
@@ -16,7 +19,7 @@ export type Data = {
 export async function data(pageContext: PageContextServer): Promise<Data> {
   try {
     const domain = (
-      await bbsClient.domain.list({
+      await bbsClient.domain.listDomains({
         listDomainsReq: { query: { code: pageContext.routeParams.id }, page: pageRequest(1, 1) },
       })
     ).rows?.[0];
@@ -34,15 +37,15 @@ export async function data(pageContext: PageContextServer): Promise<Data> {
     }
 
     const [articles, domainTags, sidebarTags, domains] = await Promise.all([
-      bbsClient.article.list({
+      bbsClient.article.listArticles({
         listArticlesReq: {
           query: { domainId: domain.id, publishStatus: "ARTICLE_PUBLISH_STATUS_PUBLISHED" },
           page: pageRequest(1, 15),
         },
       }),
-      bbsClient.tag.list({ listTagsReq: { query: { domainId: domain.id }, page: pageRequest(1, 100) } }),
-      bbsClient.tag.list({ listTagsReq: { page: pageRequest(1, 100) } }),
-      bbsClient.domain.list({ listDomainsReq: { page: pageRequest(1, 100) } }),
+      bbsClient.tag.listTags({ listTagsReq: { query: { domainId: domain.id }, page: pageRequest(1, 100) } }),
+      bbsClient.tag.listTags({ listTagsReq: { page: pageRequest(1, 100) } }),
+      bbsClient.domain.listDomains({ listDomainsReq: { page: pageRequest(1, 100) } }),
     ]);
 
     return {

@@ -8,8 +8,8 @@ export type Data = Awaited<ReturnType<typeof data>>;
 export async function data(pageContext: PageContextServer) {
   try {
     const [tags, domains] = await Promise.all([
-      bbsClient.tag.list({ listTagsReq: { page: pageRequest(1, 100) } }),
-      bbsClient.domain.list({ listDomainsReq: { page: pageRequest(1, 100) } }),
+      bbsClient.tag.listTags({ listTagsReq: { page: pageRequest(1, 100) } }),
+      bbsClient.domain.listDomains({ listDomainsReq: { page: pageRequest(1, 100) } }),
     ]);
     return { rows: tags.rows || [], domains: domains.rows || [] };
   } catch (cause) {

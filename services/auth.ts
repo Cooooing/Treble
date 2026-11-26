@@ -1,6 +1,8 @@
 import { bbsClient } from "@/utils/sdk";
 import { clearAuthState, restoreCurrentUser } from "@/services/sessionState";
 
+export type PasswordResetIdentifier = { email: string; phone?: never } | { email?: never; phone: string };
+
 export async function loginByPassword(account: string, password: string) {
   await bbsClient.auth.login({
     loginReq: { type: "LOGIN_TYPE_PASSWORD", passwordCredential: { account, password } },
@@ -15,4 +17,19 @@ export async function logout() {
   } finally {
     clearAuthState();
   }
+}
+
+export async function startPasswordReset(identifier: PasswordResetIdentifier) {
+  await bbsClient.auth.startPasswordReset({ startPasswordResetReq: identifier });
+}
+
+export async function completePasswordReset(
+  identifier: PasswordResetIdentifier,
+  code: string,
+  newPassword: string,
+  totpCode?: string,
+) {
+  await bbsClient.auth.completePasswordReset({
+    completePasswordResetReq: { ...identifier, code, newPassword, totpCode: totpCode || undefined },
+  });
 }

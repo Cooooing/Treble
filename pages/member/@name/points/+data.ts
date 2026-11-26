@@ -14,8 +14,8 @@ export async function data(pageContext: PageContextServer) {
         listPointRecordsReq: { name, page: pageRequest(1, 50) },
       });
       const [tags, domains] = await Promise.all([
-        bbsClient.tag.list({ listTagsReq: { page: pageRequest(1, 12) } }),
-        bbsClient.domain.list({ listDomainsReq: { page: pageRequest(1, 8) } }),
+        bbsClient.tag.listTags({ listTagsReq: { page: pageRequest(1, 12) } }),
+        bbsClient.domain.listDomains({ listDomainsReq: { page: pageRequest(1, 8) } }),
       ]);
       return { profile: profile.profile, rows: records.rows || [], tags: tags.rows || [], domains: domains.rows || [] };
     } catch (cause) {

@@ -75,7 +75,7 @@ async function submit() {
   comment.value.content = content;
   submitting.value = true;
   try {
-    await bbsClient.comment.create({ createCommentReq: { ...comment.value, content } });
+    await bbsClient.comment.createComment({ createCommentReq: { ...comment.value, content } });
     closeCommentEditor();
     await loadThreads(1, ListCommentThreadsReqOrderEnum.COMMENT_ORDER_NEWEST);
   } catch (cause) {
@@ -98,10 +98,10 @@ async function reactToComment(action: "like" | "thank", id?: string) {
   }
   try {
     if (action === "like") {
-      await bbsClient.comment.like({ likeCommentReq: { id, active: true } });
+      await bbsClient.comment.likeComment({ likeCommentReq: { id, active: true } });
     } else {
       if (!window.confirm("感谢将转赠 20 积分给评论作者，操作不可撤销。确定感谢吗？")) return;
-      await bbsClient.comment.thank({ thankCommentReq: { id } });
+      await bbsClient.comment.thankComment({ thankCommentReq: { id } });
       message.success("已感谢，已转赠 20 积分给评论作者。");
       await loadThreads(pageNumber(threadPage.value?.page), commentOrder.value);
     }
@@ -113,7 +113,7 @@ async function reactToComment(action: "like" | "thank", id?: string) {
 async function acceptAnswer(commentId?: string) {
   if (!props.article.id || !commentId) return;
   try {
-    await bbsClient.article.acceptAnswer({
+    await bbsClient.article.acceptArticleAnswer({
       acceptArticleAnswerReq: { articleId: props.article.id, commentId },
     });
     message.success("回答已采纳。");
@@ -126,7 +126,7 @@ async function acceptAnswer(commentId?: string) {
 async function setPinnedComment(commentId?: string) {
   if (!props.article.id) return;
   try {
-    await bbsClient.article.setPinnedComment({
+    await bbsClient.article.setPinnedArticleComment({
       setPinnedArticleCommentReq: { articleId: props.article.id, commentId },
     });
     message.success(commentId ? "评论已置顶。" : "已取消置顶。");
@@ -140,7 +140,7 @@ async function loadThreads(page = 1, order = commentOrder.value) {
   if (!props.article.id || loadingThreads.value) return;
   loadingThreads.value = true;
   try {
-    const response = await bbsClient.comment.listThreads({
+    const response = await bbsClient.comment.listCommentThreads({
       listCommentThreadsReq: {
         articleId: props.article.id,
         order,
@@ -192,7 +192,7 @@ async function loadReplies(parentId: string, page: number) {
   if (!props.article.id || loadingReplyParentId.value) return;
   loadingReplyParentId.value = parentId;
   try {
-    const response = await bbsClient.comment.listReplies({
+    const response = await bbsClient.comment.listCommentReplies({
       listCommentRepliesReq: {
         articleId: props.article.id,
         parentId,

@@ -7,7 +7,7 @@ export type Data = Awaited<ReturnType<typeof data>>;
 
 export async function data(pageContext: PageContextServer) {
   try {
-    return await bbsClient.notification.list({ listNotificationsReq: { page: pageRequest(1, 30) } });
+    return await bbsClient.notification.listNotifications({ listNotificationsReq: { page: pageRequest(1, 30) } });
   } catch (cause) {
     setPageStatus(pageContext, 500);
     return {

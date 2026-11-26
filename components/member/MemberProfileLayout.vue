@@ -91,9 +91,9 @@ async function ToggleFollow() {
   actionPending.value = true;
   try {
     if (following.value) {
-      await bbsClient.relation.unfollow({ unfollowRelationReq: { targetId: targetID.value } });
+      await bbsClient.relation.unfollowRelation({ unfollowRelationReq: { targetId: targetID.value } });
     } else {
-      await bbsClient.relation.follow({ followRelationReq: { targetId: targetID.value } });
+      await bbsClient.relation.followRelation({ followRelationReq: { targetId: targetID.value } });
     }
     following.value = !following.value;
   } catch (cause) {
@@ -121,10 +121,10 @@ async function ConfirmBlock() {
   actionPending.value = true;
   try {
     if (nextBlocking) {
-      await bbsClient.relation.block({ blockRelationReq: { targetId: targetID.value } });
+      await bbsClient.relation.blockRelation({ blockRelationReq: { targetId: targetID.value } });
       following.value = false;
     } else {
-      await bbsClient.relation.unblock({ unblockRelationReq: { targetId: targetID.value } });
+      await bbsClient.relation.unblockRelation({ unblockRelationReq: { targetId: targetID.value } });
     }
     blocking.value = nextBlocking;
     actionMenuOpen.value = false;

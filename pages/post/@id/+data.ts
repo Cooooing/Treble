@@ -1,11 +1,12 @@
 import { ApiError, bbsClient } from "@/utils/sdk";
+import type { GetArticleResp } from "@bass/bbs-sdk-fetch/models/GetArticleResp";
 import type { PageContextServer } from "vike/types";
 import { setPageStatus } from "../../pageStatus";
 
-export type Data = Awaited<ReturnType<typeof data>> & { error?: string; pageStatus?: 404 | 500 };
+export type Data = GetArticleResp & { error?: string; pageStatus?: 404 | 500 };
 export async function data(pageContext: PageContextServer): Promise<Data> {
   try {
-    return await bbsClient.article.get({
+    return await bbsClient.article.getArticle({
       getArticleReq: { articleId: pageContext.routeParams.id, publishStatus: "ARTICLE_PUBLISH_STATUS_DRAFT" },
     });
   } catch (cause) {

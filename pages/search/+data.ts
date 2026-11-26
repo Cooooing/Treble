@@ -9,7 +9,7 @@ export async function data(pageContext: PageContextServer) {
   if (!query) return { query, rows: [], nextCursor: undefined };
 
   try {
-    const result = await bbsClient.articleSearch.search({
+    const result = await bbsClient.articleSearch.searchArticles({
       searchArticlesReq: { query, size: 20 },
     });
     return {

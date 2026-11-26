@@ -60,20 +60,23 @@ async function submit() {
               type="text"
             />
           </div>
-          <div class="input-wrap">
-            <Icon name="locked" />
-            <label class="sr-only" for="login-password">密码</label>
-            <input
-              id="login-password"
-              v-model="password"
-              :disabled="loading"
-              aria-label="密码"
-              autocomplete="current-password"
-              name="password"
-              placeholder="密码"
-              required
-              type="password"
-            />
+          <div class="login-password-field">
+            <div class="input-wrap">
+              <Icon name="locked" />
+              <label class="sr-only" for="login-password">密码</label>
+              <input
+                id="login-password"
+                v-model="password"
+                :disabled="loading"
+                aria-label="密码"
+                autocomplete="current-password"
+                name="password"
+                placeholder="密码"
+                required
+                type="password"
+              />
+            </div>
+            <AppLink class="login-password-field__forgot" href="/password-reset">忘记密码？</AppLink>
           </div>
           <button :disabled="loading" class="verify__action verify__action--primary" type="submit">
             {{ loading ? "正在登录..." : "登录" }}
@@ -93,3 +96,26 @@ async function submit() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.verify .login-password-field {
+  position: relative;
+  margin-bottom: 24px;
+}
+
+.verify .login-password-field__forgot {
+  position: absolute;
+  right: 0;
+  bottom: -18px;
+  color: var(--text-fade-color);
+  font-size: 12px;
+  line-height: 18px;
+  text-decoration: none;
+}
+
+.verify .login-password-field__forgot:hover,
+.verify .login-password-field__forgot:focus-visible {
+  color: #e59230;
+  text-decoration: underline;
+}
+</style>

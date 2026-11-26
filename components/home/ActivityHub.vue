@@ -12,7 +12,7 @@ const holiday = ref<GetCurrentHolidayResp>();
 
 onMounted(async () => {
   try {
-    holiday.value = await bbsClient.holiday.getCurrent({ body: {} });
+    holiday.value = await bbsClient.holiday.getCurrentHoliday({ body: {} });
   } catch {
     holiday.value = undefined;
   }
@@ -111,7 +111,7 @@ async function claimYesterdayReward() {
   if (claimingReward.value || rewardFeedback.value) return;
   claimingReward.value = true;
   try {
-    const response = await bbsClient.liveness.claimYesterdayReward({ body: {} });
+    const response = await bbsClient.liveness.claimYesterdayLivenessReward({ body: {} });
     if (!response.claimed) {
       rewardFeedback.value = "empty";
       return;

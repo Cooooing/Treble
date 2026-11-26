@@ -13,6 +13,8 @@ import { currentAccount, setCurrentAccount } from "@/services/sessionState";
 import { visibleLocationPart } from "@/utils/location";
 import { ApiError, bbsClient } from "@/utils/sdk";
 import { createClientIdentifier } from "@/utils/sdk/shared";
+import { SendEmailOtpReqPurposeEnum } from "@bass/bbs-sdk-fetch/models/SendEmailOtpReq";
+import { SendPhoneOtpReqPurposeEnum } from "@bass/bbs-sdk-fetch/models/SendPhoneOtpReq";
 
 const pageContext = usePageContext();
 const section = computed(() => pageContext.urlPathname.split("/")[2] || "profile");
@@ -90,10 +92,10 @@ const publicLocationLabel = computed(
 
 async function load() {
   const [account, settings, totp, economy] = await Promise.all([
-    bbsClient.account.getCurrent({ body: {} }),
-    bbsClient.privacySetting.getCurrent({ body: {} }),
+    bbsClient.account.getCurrentAccount({ body: {} }),
+    bbsClient.privacySetting.getCurrentPrivacySetting({ body: {} }),
     bbsClient.otp.getCurrentTotp({ body: {} }),
-    bbsClient.account.getEconomyAccount({ body: {} }),
+    bbsClient.account.getAccountEconomy({ body: {} }),
   ]);
   setCurrentAccount(account.account);
   Object.assign(profile, {
@@ -128,7 +130,7 @@ async function transferPoints() {
   transferringPoints.value = true;
   if (!transferIdempotencyKey.value) transferIdempotencyKey.value = createClientIdentifier();
   try {
-    const result = await bbsClient.account.transferPoints({
+    const result = await bbsClient.account.transferAccountPoints({
       transferAccountPointsReq: {
         targetName,
         amount: String(amount),
@@ -153,7 +155,7 @@ async function saveProfile() {
   profile.mbti = mbtiInput.value || "";
   profile.url = profile.url.trim();
   try {
-    const result = await bbsClient.account.updateProfile({ updateProfileAccountReq: profile });
+    const result = await bbsClient.account.updateProfileAccount({ updateProfileAccountReq: profile });
     if (currentAccount.value) setCurrentAccount({ ...currentAccount.value, profile: result.profile });
     message.success("资料已保存。");
   } catch (error) {
@@ -170,7 +172,7 @@ async function upload(
     const hash = await sha256(value.content);
     const profileImagePurpose =
       purpose === "avatar" ? "PROFILE_IMAGE_PURPOSE_AVATAR" : "PROFILE_IMAGE_PURPOSE_BACKGROUND";
-    const prepared = await bbsClient.account.prepareProfileImageUpload({
+    const prepared = await bbsClient.account.prepareProfileImageUploadAccount({
       prepareProfileImageUploadAccountReq: {
         purpose: profileImagePurpose,
         hash,
@@ -223,7 +225,7 @@ async function completeProfileImageUpload(purpose: string, hash: string) {
   let attempt = 0;
   while (Date.now() < deadline) {
     try {
-      return await bbsClient.account.completeProfileImageUpload({
+      return await bbsClient.account.completeProfileImageUploadAccount({
         completeProfileImageUploadAccountReq: { purpose, hash },
       });
     } catch (error) {
@@ -243,7 +245,7 @@ async function updatePassword() {
   if (!validPassword()) return message.warning("密码需 6–64 位可见 ASCII 字符，且含字母和数字。");
   if (password.next !== password.confirmation) return message.warning("两次密码不一致。");
   try {
-    await bbsClient.account.updatePassword({
+    await bbsClient.account.updatePasswordAccount({
       updatePasswordAccountReq: { oldPassword: password.old, newPassword: password.next },
     });
     Object.assign(password, { old: "", next: "", confirmation: "" });
@@ -255,8 +257,19 @@ async function updatePassword() {
 async function sendCode(kind: "email" | "phone") {
   try {
     if (kind === "email")
-      await bbsClient.otp.sendEmailOtp({ sendEmailOtpReq: { email: email.value.trim().toLowerCase() } });
-    else await bbsClient.otp.sendPhoneOtp({ sendPhoneOtpReq: { phone: phone.value.trim() } });
+      await bbsClient.otp.sendEmailOtp({
+        sendEmailOtpReq: {
+          email: email.value.trim().toLowerCase(),
+          purpose: SendEmailOtpReqPurposeEnum.VERIFICATION_PURPOSE_UPDATE_EMAIL,
+        },
+      });
+    else
+      await bbsClient.otp.sendPhoneOtp({
+        sendPhoneOtpReq: {
+          phone: phone.value.trim(),
+          purpose: SendPhoneOtpReqPurposeEnum.VERIFICATION_PURPOSE_UPDATE_PHONE,
+        },
+      });
     message.success("验证码已发送。");
   } catch (error) {
     message.error(error instanceof Error ? error.message : "验证码发送失败。");
@@ -265,11 +278,11 @@ async function sendCode(kind: "email" | "phone") {
 async function updateContact(kind: "email" | "phone") {
   try {
     if (kind === "email")
-      await bbsClient.account.updateEmail({
+      await bbsClient.account.updateEmailAccount({
         updateEmailAccountReq: { email: email.value.trim().toLowerCase(), code: email.code.trim() },
       });
     else
-      await bbsClient.account.updatePhone({
+      await bbsClient.account.updatePhoneAccount({
         updatePhoneAccountReq: { phone: phone.value.trim(), code: phone.code.trim() },
       });
     await load();
@@ -300,7 +313,7 @@ async function toggleTotp() {
 }
 async function savePrivacy() {
   try {
-    await bbsClient.privacySetting.updateCurrent({ updateCurrentPrivacySettingReq: privacy });
+    await bbsClient.privacySetting.updateCurrentPrivacySetting({ updateCurrentPrivacySettingReq: privacy });
     message.success("隐私设置已保存。");
   } catch (error) {
     message.error(error instanceof Error ? error.message : "保存失败。");

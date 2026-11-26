@@ -6,7 +6,7 @@ export async function data(pageContext: PageContextServer) {
   const name = pageContext.routeParams.name;
   const profile = await bbsClient.account.getProfile({ getProfileReq: { name } });
   try {
-    const comments = await bbsClient.comment.list({
+    const comments = await bbsClient.comment.listComments({
       listCommentsReq: { query: { userId: profile.profile?.account?.id }, page: pageRequest(1, 20) },
     });
     return { profile: profile.profile, rows: comments.rows || [] };

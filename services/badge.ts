@@ -1,6 +1,6 @@
 import { sha256 as sha256Fallback } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import type { RenderMakerRequest } from "@bass/bbs-sdk-fetch/apis/BadgeService";
+import type { RenderMakerBadgeRequest } from "@bass/bbs-sdk-fetch/apis/BadgeService";
 import { bbsClient, bbsFetch } from "@/utils/sdk";
 
 const makerMaxUploadBytes = 3 * 1024 * 1024;
@@ -37,7 +37,7 @@ function colors(value: string) {
 }
 
 // makerRenderRequest 将表单输入转换为 SDK 生成的 Maker GET 参数。
-function makerRenderRequest(input: BadgePreviewInput): RenderMakerRequest {
+function makerRenderRequest(input: BadgePreviewInput): RenderMakerBadgeRequest {
   return {
     renderSpecImageAssetId: input.imageAssetId,
     renderSpecText: input.txt,
@@ -80,7 +80,7 @@ function makerRenderSpec(input: BadgePreviewInput) {
 // makerRenderRequestPath uses generated SDK query names so copied URLs exactly
 // match the authenticated GET contract.
 export async function makerRenderRequestPath(input: BadgePreviewInput) {
-  const request = await bbsClient.badge.renderMakerRequestOpts(makerRenderRequest(input));
+  const request = await bbsClient.badge.renderMakerBadgeRequestOpts(makerRenderRequest(input));
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(request.query || {})) {
     for (const item of Array.isArray(value) ? value : [value]) {
@@ -103,13 +103,13 @@ export async function renderMakerBadgePreview(input: BadgePreviewInput) {
 
 // renderPublishedBadgePath 由生成 SDK 生成主站公开渲染地址。
 export async function renderPublishedBadgePath(badgeCode: string) {
-  const request = await bbsClient.badge.renderPublishedRequestOpts({ code: badgeCode });
+  const request = await bbsClient.badge.renderPublishedBadgeRequestOpts({ code: badgeCode });
   const query = new URLSearchParams(request.query as Record<string, string>).toString();
   return query ? `${request.path}?${query}` : request.path;
 }
 
 export async function saveBadgeDraft(draftID: string | undefined, name: string, input: BadgePreviewInput) {
-  const result = await bbsClient.badge.upsertDraft({
+  const result = await bbsClient.badge.upsertBadgeDraft({
     upsertBadgeDraftReq: {
       draftId: draftID,
       name,
@@ -121,12 +121,12 @@ export async function saveBadgeDraft(draftID: string | undefined, name: string, 
 }
 
 export async function listBadgeDrafts() {
-  const result = await bbsClient.badge.listDrafts({ body: {} });
+  const result = await bbsClient.badge.listBadgeDrafts({ body: {} });
   return result.rows || [];
 }
 
 export async function deleteBadgeDraft(draftId: string) {
-  await bbsClient.badge.deleteDraft({ deleteBadgeDraftReq: { draftId } });
+  await bbsClient.badge.deleteBadgeDraft({ deleteBadgeDraftReq: { draftId } });
 }
 
 export async function uploadBadgeImage(file: File, onProgress?: (progress: number) => void) {

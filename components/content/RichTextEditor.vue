@@ -79,7 +79,7 @@ onMounted(async () => {
           {
             key: "@",
             hint: async (query: string) => {
-              const response = await bbsClient.account.searchMention({
+              const response = await bbsClient.account.searchMentionAccounts({
                 searchMentionAccountsReq: { query, page: { page: 1, size: 5 } },
               });
               mentionCandidates.value = response.rows || [];

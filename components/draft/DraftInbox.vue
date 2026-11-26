@@ -32,7 +32,7 @@ async function refresh() {
     drafts.value = [];
     return;
   }
-  const response = await bbsClient.article.list({
+  const response = await bbsClient.article.listArticles({
     listArticlesReq: {
       page: pageRequest(1, 100),
       query: { authorId, publishStatus: "ARTICLE_PUBLISH_STATUS_DRAFT" },
@@ -90,7 +90,7 @@ async function deleteDraft(draft: ArticleListItem) {
 
   deletingId.value = draft.id;
   try {
-    await bbsClient.article.discardDraft({ discardDraftArticleReq: { articleId: draft.id } });
+    await bbsClient.article.discardDraftArticle({ discardDraftArticleReq: { articleId: draft.id } });
     const type = draftType(draft);
     if (getLocalArticleDraft(type)?.articleId === draft.id) {
       removeLocalArticleDraft(type);

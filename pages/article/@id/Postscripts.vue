@@ -42,7 +42,7 @@ async function submit() {
   if (submitting.value) return;
   submitting.value = true;
   try {
-    const response = await bbsClient.postscript.add({
+    const response = await bbsClient.postscript.addPostscript({
       addPostscriptReq: { articleId: props.articleId, content: value },
     });
     if (!response.postscript) throw new Error("附言已提交，但未返回内容。");

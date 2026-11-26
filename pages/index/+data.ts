@@ -5,13 +5,13 @@ export type Data = Awaited<ReturnType<typeof data>>;
 
 export async function data() {
   const [recentsResult, hotsResult] = await Promise.allSettled([
-    bbsClient.article.list({
+    bbsClient.article.listArticles({
       listArticlesReq: {
         query: { order: "ARTICLE_ORDER_NEWEST", publishStatus: "ARTICLE_PUBLISH_STATUS_PUBLISHED" },
         page: pageRequest(1, 20),
       },
     }),
-    bbsClient.article.list({
+    bbsClient.article.listArticles({
       listArticlesReq: {
         query: { order: "ARTICLE_ORDER_HOTTEST", publishStatus: "ARTICLE_PUBLISH_STATUS_PUBLISHED" },
         page: pageRequest(1, 20),

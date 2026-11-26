@@ -20,7 +20,7 @@ async function refreshNotifications() {
   if (refreshing.value) return;
   refreshing.value = true;
   try {
-    const response = await bbsClient.notification.list({ listNotificationsReq: { page: pageRequest(1, 30) } });
+    const response = await bbsClient.notification.listNotifications({ listNotificationsReq: { page: pageRequest(1, 30) } });
     notifications.value = response.rows || [];
     await markUnreadNotifications();
   } catch (cause) {
@@ -42,7 +42,7 @@ async function markUnreadNotifications() {
 
   marking.value = true;
   try {
-    await bbsClient.notification.markRead({ markReadNotificationReq: { ids: unreadIds } });
+    await bbsClient.notification.markReadNotification({ markReadNotificationReq: { ids: unreadIds } });
     notifications.value = notifications.value.map((notification) => ({
       ...notification,
       readAt: notification.readAt || new Date(),

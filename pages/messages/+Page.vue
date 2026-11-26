@@ -264,7 +264,7 @@ async function addMessageEmoji(row: PrivateMessage) {
   try {
     const asset = await bbsClient.asset.completeMarkdownImageUpload({ completeMarkdownImageUploadReq: { hash } });
     if (!asset.assetId) throw new Error("图片资产不可用。");
-    await bbsClient.emoji.addItem({ addEmojiItemReq: { assetId: asset.assetId, name: "" } });
+    await bbsClient.emoji.addEmojiItem({ addEmojiItemReq: { assetId: asset.assetId, name: "" } });
     message.success("已添加到默认分组。");
   } catch (error) {
     message.error(error instanceof Error ? error.message : "添加表情失败");
@@ -311,7 +311,7 @@ function startResize(event: PointerEvent, direction: "horizontal" | "vertical") 
 }
 
 async function issueTicket(): Promise<RealtimeTicket | undefined> {
-  const response = await bbsClient.realtime.createTicket({ body: {} });
+  const response = await bbsClient.realtime.createRealtimeTicket({ body: {} });
   return response.ticket && response.path ? { ticket: response.ticket, path: response.path } : undefined;
 }
 

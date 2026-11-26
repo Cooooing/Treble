@@ -213,7 +213,7 @@ function cleanedForm(): ReqArticle {
 
 async function loadTags(keepLocalTagNames = false) {
   const [tags, articleTags] = await Promise.all([
-    bbsClient.tag.list({ listTagsReq: { page: pageRequest(1, 100), query: { status: "TAG_STATUS_ENABLED" } } }),
+    bbsClient.tag.listTags({ listTagsReq: { page: pageRequest(1, 100), query: { status: "TAG_STATUS_ENABLED" } } }),
     articleId.value
       ? bbsClient.tag.listArticleTags({ listArticleTagsReq: { articleId: articleId.value } })
       : Promise.resolve({ rows: [] as RespTag[] }),

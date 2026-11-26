@@ -2,6 +2,7 @@
 import { onBeforeUnmount, reactive, ref } from "vue";
 import { navigate } from "vike/client/router";
 import type { RegisterReq } from "@bass/bbs-sdk-fetch/models/RegisterReq";
+import { SendEmailOtpReqPurposeEnum } from "@bass/bbs-sdk-fetch/models/SendEmailOtpReq";
 import { message } from "@/components/feedback/message";
 import { bbsClient } from "@/utils/sdk";
 import Icon from "@/components/ui/Icon.vue";
@@ -127,7 +128,12 @@ async function sendOtp() {
   if (validationError) return void message.warning(validationError);
   loading.value = true;
   try {
-    await bbsClient.otp.sendEmailOtp({ sendEmailOtpReq: { email: normalizeEmail(account.email) } });
+    await bbsClient.otp.sendEmailOtp({
+      sendEmailOtpReq: {
+        email: normalizeEmail(account.email),
+        purpose: SendEmailOtpReqPurposeEnum.VERIFICATION_PURPOSE_REGISTRATION,
+      },
+    });
     step.value = 2;
     verificationCode.value = "";
     startResendCountdown();

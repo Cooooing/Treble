@@ -30,7 +30,7 @@ async function loadMore() {
   if (!nextCursor.value || loading.value) return;
   loading.value = true;
   try {
-    const result = await bbsClient.articleSearch.search({
+    const result = await bbsClient.articleSearch.searchArticles({
       searchArticlesReq: { query: query.value, cursor: nextCursor.value, size: 20 },
     });
     rows.value.push(...(result.rows || []));

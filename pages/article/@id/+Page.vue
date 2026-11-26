@@ -125,7 +125,7 @@ async function votePoll() {
   if (!article?.id || !canVotePoll.value || !selectedPollOptionIDs.value.length) return;
   pollPending.value = true;
   try {
-    await bbsClient.article.votePoll({
+    await bbsClient.article.voteArticlePoll({
       voteArticlePollReq: { articleId: article.id, optionIds: selectedPollOptionIDs.value },
     });
     const poll = article.poll;
@@ -152,7 +152,7 @@ async function setLotteryEntry(entered: boolean) {
   if (!article?.id || !canEnterLottery.value || lotteryPending.value) return;
   lotteryPending.value = true;
   try {
-    await bbsClient.article.enterLottery({ enterArticleLotteryReq: { articleId: article.id, entered } });
+    await bbsClient.article.enterArticleLottery({ enterArticleLotteryReq: { articleId: article.id, entered } });
     if (article.lottery) {
       if (article.lottery.entered !== entered)
         article.lottery.entryCount = String(Number(article.lottery.entryCount || 0) + (entered ? 1 : -1));
@@ -206,7 +206,7 @@ async function changeArticleAction(action: "like" | "thank" | "collect" | "watch
   actionPending.value = action;
   try {
     if (action === "like") {
-      const response = await bbsClient.article.like({ likeArticleReq: { articleId: currentArticle.id, active } });
+      const response = await bbsClient.article.likeArticle({ likeArticleReq: { articleId: currentArticle.id, active } });
       currentArticle.viewerActionState = { ...actionState, liked: response.liked };
       currentArticle.likeCount = Math.max(0, (currentArticle.likeCount || 0) + (response.liked ? 1 : -1));
       message.success(response.liked ? "已点赞。" : "已取消点赞。");
@@ -216,19 +216,19 @@ async function changeArticleAction(action: "like" | "thank" | "collect" | "watch
         return;
       }
       if (!window.confirm("感谢将转赠 20 积分给作者，操作不可撤销。确定感谢吗？")) return;
-      const response = await bbsClient.article.thank({
+      const response = await bbsClient.article.thankArticle({
         thankArticleReq: { articleId: currentArticle.id },
       });
       currentArticle.viewerActionState = { ...actionState, thanked: response.thanked };
       if (response.thanked && !actionState.thanked) currentArticle.thankCount = (currentArticle.thankCount || 0) + 1;
       message.success("已感谢，已转赠 20 积分给作者。");
     } else if (action === "collect") {
-      const response = await bbsClient.article.collect({ collectArticleReq: { articleId: currentArticle.id, active } });
+      const response = await bbsClient.article.collectArticle({ collectArticleReq: { articleId: currentArticle.id, active } });
       currentArticle.viewerActionState = { ...actionState, collected: response.collected };
       currentArticle.collectCount = Math.max(0, (currentArticle.collectCount || 0) + (response.collected ? 1 : -1));
       message.success(response.collected ? "已收藏。" : "已取消收藏。");
     } else {
-      const response = await bbsClient.article.watch({ watchArticleReq: { articleId: currentArticle.id, active } });
+      const response = await bbsClient.article.watchArticle({ watchArticleReq: { articleId: currentArticle.id, active } });
       currentArticle.viewerActionState = { ...actionState, watched: response.watched };
       currentArticle.watchCount = Math.max(0, (currentArticle.watchCount || 0) + (response.watched ? 1 : -1));
       message.success(response.watched ? "已关注文章。" : "已取消关注文章。");
@@ -253,7 +253,7 @@ async function unlockRewardContent() {
 
   actionPending.value = "reward";
   try {
-    const response = await bbsClient.article.reward({
+    const response = await bbsClient.article.rewardArticle({
       rewardArticleReq: { articleId: article.id },
     });
     if (!response.rewarded) return;

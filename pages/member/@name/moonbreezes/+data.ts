@@ -13,7 +13,7 @@ export async function data(pageContext: PageContextServer) {
       return { profile: undefined, rows: [], error: "该用户不存在。", pageStatus: 404 as const };
     }
     try {
-      const page = await bbsClient.moonbreeze.pageMember({ pageMemberMoonbreezesReq: { name, size: 20 } });
+      const page = await bbsClient.moonbreeze.pageMemberMoonbreezes({ pageMemberMoonbreezesReq: { name, size: 20 } });
       return { profile: profileResponse.profile, rows: page.rows || [], nextCursor: page.nextCursor };
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {

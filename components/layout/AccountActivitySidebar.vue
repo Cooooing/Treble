@@ -38,8 +38,8 @@ async function load() {
   }
   const [livenessResponse, collectedResponse, economyResponse] = await Promise.all([
     bbsClient.liveness.getLiveness().catch(() => undefined),
-    bbsClient.article.countCollected({ body: {} }).catch(() => undefined),
-    bbsClient.account.getEconomyAccount({ body: {} }).catch(() => undefined),
+    bbsClient.article.countCollectedArticles({ body: {} }).catch(() => undefined),
+    bbsClient.account.getAccountEconomy({ body: {} }).catch(() => undefined),
   ]);
   if (livenessResponse) {
     liveness.value = livenessResponse.score ?? 0;

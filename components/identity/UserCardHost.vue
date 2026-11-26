@@ -158,9 +158,9 @@ async function ToggleFollow() {
   try {
     const following = Boolean(profile.value?.viewerRelation?.following);
     if (following) {
-      await bbsClient.relation.unfollow({ unfollowRelationReq: { targetId: targetID } });
+      await bbsClient.relation.unfollowRelation({ unfollowRelationReq: { targetId: targetID } });
     } else {
-      await bbsClient.relation.follow({ followRelationReq: { targetId: targetID } });
+      await bbsClient.relation.followRelation({ followRelationReq: { targetId: targetID } });
     }
     if (!profile.value) return;
     profile.value = {

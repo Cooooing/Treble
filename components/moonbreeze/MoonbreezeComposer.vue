@@ -46,7 +46,7 @@ async function submit() {
 
   submitting.value = true;
   try {
-    const response = await bbsClient.moonbreeze.create({
+    const response = await bbsClient.moonbreeze.createMoonbreeze({
       createMoonbreezeReq: { content: normalizedContent.value },
     });
     if (response.moonbreeze) emit("created", response.moonbreeze);

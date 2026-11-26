@@ -28,12 +28,12 @@ async function loadMore() {
   try {
     const response =
       props.stream === "watching"
-        ? await bbsClient.moonbreeze.pageWatching({ pageWatchingMoonbreezesReq: { cursor: cursor.value, size: 20 } })
+        ? await bbsClient.moonbreeze.pageWatchingMoonbreezes({ pageWatchingMoonbreezesReq: { cursor: cursor.value, size: 20 } })
         : props.stream === "member"
-          ? await bbsClient.moonbreeze.pageMember({
+          ? await bbsClient.moonbreeze.pageMemberMoonbreezes({
               pageMemberMoonbreezesReq: { name: props.memberName || "", cursor: cursor.value, size: 20 },
             })
-          : await bbsClient.moonbreeze.pagePublic({ pagePublicMoonbreezesReq: { cursor: cursor.value, size: 20 } });
+          : await bbsClient.moonbreeze.pagePublicMoonbreezes({ pagePublicMoonbreezesReq: { cursor: cursor.value, size: 20 } });
     cursor.value = response.nextCursor;
     emit("append", response.rows || [], response.nextCursor);
   } catch (cause) {
