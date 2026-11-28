@@ -45,6 +45,11 @@
   overflow-wrap: anywhere;
 }
 
+.article-page .article-title .article-pin-label {
+  margin-right: 8px;
+  font-size: 14px;
+}
+
 .article-page .article-statement {
   display: table;
   max-width: calc(100% - 30px);

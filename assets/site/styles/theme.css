@@ -46,6 +46,10 @@
   --color-accent: var(--palette-orange-500);
   --color-accent-hover: var(--palette-orange-600);
   --color-accent-soft: #fff7ec;
+  --color-pin-bg: #fff7ec;
+  --color-pin-border: #f1d5ab;
+  --color-pin-text: #80501b;
+  --color-pin-rail: var(--palette-orange-500);
   --color-success: var(--palette-green-500);
   --color-success-soft: #effaf3;
   --color-danger: var(--palette-red-500);
@@ -103,6 +107,10 @@ html[data-theme="dark"] {
   --color-accent: #ffb86c;
   --color-accent-hover: #ffd0a1;
   --color-accent-soft: #3f3529;
+  --color-pin-bg: #3f3529;
+  --color-pin-border: #70522f;
+  --color-pin-text: #ffd0a1;
+  --color-pin-rail: #ffb86c;
   --color-success: #56d364;
   --color-success-soft: #203b2a;
   --color-danger: #ff7b72;

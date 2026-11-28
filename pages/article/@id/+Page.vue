@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { navigate } from "vike/client/router";
 import type { ArticlePostscript } from "@bass/bbs-sdk-fetch/models/ArticlePostscript";
 import { useData } from "vike-vue/useData";
@@ -28,11 +28,24 @@ const articleState = ref(data.article);
 const replyCount = ref<number>(Number(data.comments?.page?.total || data.comments?.rows?.length || 0));
 const postscripts = ref<ArticlePostscript[]>(data.postscripts || data.article?.postscripts || []);
 const postscriptEditorOpen = ref(false);
-const actionPending = ref<"like" | "thank" | "collect" | "watch" | "reward">();
+const actionPending = ref<"like" | "thank" | "collect" | "watch" | "reward" | "pin">();
 const selectedPollOptionIDs = ref<string[]>([...(data.article?.poll?.selectedOptionIds || [])]);
 const pollPending = ref(false);
 const lotteryPending = ref(false);
 const articleHeadings = ref<Array<{ id: string; level: number; text: string }>>([]);
+type ArticlePinConfiguration = {
+  pinDuration?: string;
+  pinPoints?: string;
+  pinMaxDuration?: string;
+};
+const pinDialogOpen = ref(false);
+const pinDialogMode = ref<"create" | "cancel">("create");
+const pinConfiguration = ref<ArticlePinConfiguration>();
+const pinConfigurationLoading = ref(false);
+const pinDialogError = ref("");
+const pinDurationValue = ref<number | null>(null);
+const pinDialogPanel = ref<HTMLElement>();
+const pinDurationInput = ref<HTMLInputElement>();
 const canAddPostscript = computed(() =>
   Boolean(
     account.value?.profile?.id &&
@@ -170,6 +183,139 @@ function loginForArticleAction() {
   void navigate(`/login?next=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`);
 }
 
+function parseDurationSeconds(value?: string) {
+  const matched = value?.match(/^(-?(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,9})?)s$/);
+  if (!matched) return undefined;
+  const seconds = Number(matched[1]);
+  return Number.isFinite(seconds) ? seconds : undefined;
+}
+
+function formatPinDuration(seconds: number) {
+  if (seconds % 3600 === 0) return `${seconds / 3600} 小时`;
+  if (seconds % 60 === 0) return `${seconds / 60} 分钟`;
+  return `${seconds} 秒`;
+}
+
+const pinUnitSeconds = computed(() => parseDurationSeconds(pinConfiguration.value?.pinDuration));
+const pinDurationMaximum = computed(() => {
+  const maxSeconds = parseDurationSeconds(pinConfiguration.value?.pinMaxDuration);
+  return maxSeconds && maxSeconds > 0 ? Math.floor(maxSeconds / 60) : undefined;
+});
+
+function updatePinDuration(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const value = input.valueAsNumber;
+  const maximum = pinDurationMaximum.value ?? Number.MAX_SAFE_INTEGER;
+  const duration = Number.isFinite(value) ? Math.trunc(value) : 1;
+  const normalized = Math.min(maximum, Math.max(1, duration));
+  pinDurationValue.value = normalized;
+  input.value = String(normalized);
+}
+
+const pinSelectedSeconds = computed(() => (pinDurationValue.value || 0) * 60);
+const pinPointsCost = computed(() => {
+  const points = pinConfiguration.value?.pinPoints;
+  const unitSeconds = pinUnitSeconds.value;
+  if (
+    !points ||
+    !unitSeconds ||
+    !Number.isSafeInteger(unitSeconds) ||
+    !Number.isSafeInteger(pinSelectedSeconds.value) ||
+    !/^\d+$/.test(points)
+  )
+    return undefined;
+  const numerator = BigInt(points) * BigInt(pinSelectedSeconds.value);
+  const denominator = BigInt(unitSeconds);
+  return (numerator + denominator - 1n) / denominator;
+});
+const pinDurationValid = computed(() => {
+  const unitSeconds = pinUnitSeconds.value;
+  const value = pinDurationValue.value;
+  if (!unitSeconds || unitSeconds <= 0 || !/^\d+$/.test(pinConfiguration.value?.pinPoints || "")) return false;
+  if (!value || !Number.isFinite(value) || !Number.isInteger(value) || value < 1) return false;
+  const maximum = pinDurationMaximum.value;
+  return !maximum || value <= maximum;
+});
+const canSubmitPin = computed(
+  () =>
+    pinDialogOpen.value &&
+    !pinConfigurationLoading.value &&
+    pinDurationValid.value &&
+    pinPointsCost.value !== undefined &&
+    actionPending.value !== "pin",
+);
+
+function closePinDialog() {
+  if (actionPending.value === "pin") return;
+  pinDialogOpen.value = false;
+}
+
+async function openArticlePinDialog() {
+  const article = articleState.value;
+  if (!article?.id || actionPending.value || !isArticleAuthor.value) return;
+  if (!account.value) {
+    loginForArticleAction();
+    return;
+  }
+
+  pinDialogMode.value = article.pin?.isPinned ? "cancel" : "create";
+  pinDialogOpen.value = true;
+  pinDialogError.value = "";
+  await nextTick();
+  pinDialogPanel.value?.focus();
+  if (pinDialogMode.value === "cancel") return;
+
+  pinConfiguration.value = undefined;
+  pinDurationValue.value = null;
+  pinConfigurationLoading.value = true;
+  try {
+    const configuration = await bbsClient.systemConfiguration.getBusinessConfiguration({ body: {} });
+    const articleConfiguration = configuration.content?.article;
+    const durationUnit = parseDurationSeconds(articleConfiguration?.pinDuration);
+    if (
+      !articleConfiguration ||
+      !durationUnit ||
+      durationUnit <= 0 ||
+      !/^\d+$/.test(articleConfiguration.pinPoints || "")
+    )
+      throw new Error("当前置顶配置不可用，请稍后重试。");
+    pinConfiguration.value = articleConfiguration;
+    pinDurationValue.value = Math.max(1, Math.ceil(durationUnit / 60));
+    await nextTick();
+    pinDurationInput.value?.focus();
+  } catch (cause) {
+    pinDialogError.value = cause instanceof Error ? cause.message : "置顶计费信息加载失败，请稍后重试。";
+  } finally {
+    pinConfigurationLoading.value = false;
+  }
+}
+
+async function submitArticlePin() {
+  const article = articleState.value;
+  if (!article?.id || actionPending.value || !isArticleAuthor.value) return;
+  if (pinDialogMode.value === "create" && !canSubmitPin.value) return;
+
+  actionPending.value = "pin";
+  try {
+    if (pinDialogMode.value === "cancel") {
+      await bbsClient.article.cancelAuthorArticlePin({ cancelAuthorArticlePinReq: { articleId: article.id } });
+      article.pin = { isPinned: false, rank: 0 };
+      message.success("已取消置顶。");
+    } else {
+      const response = await bbsClient.article.createAuthorArticlePin({
+        createAuthorArticlePinReq: { articleId: article.id, duration: `${pinSelectedSeconds.value}s` },
+      });
+      article.pin = response.pin || { isPinned: true, duration: `${pinSelectedSeconds.value}s` };
+      message.success("文章已置顶。");
+    }
+    pinDialogOpen.value = false;
+  } catch (cause) {
+    pinDialogError.value = cause instanceof Error ? cause.message : "置顶操作失败，请稍后重试。";
+  } finally {
+    actionPending.value = undefined;
+  }
+}
+
 function scrollToHeading(id: string) {
   const heading = document.getElementById(id);
   if (!heading) return;
@@ -206,7 +352,9 @@ async function changeArticleAction(action: "like" | "thank" | "collect" | "watch
   actionPending.value = action;
   try {
     if (action === "like") {
-      const response = await bbsClient.article.likeArticle({ likeArticleReq: { articleId: currentArticle.id, active } });
+      const response = await bbsClient.article.likeArticle({
+        likeArticleReq: { articleId: currentArticle.id, active },
+      });
       currentArticle.viewerActionState = { ...actionState, liked: response.liked };
       currentArticle.likeCount = Math.max(0, (currentArticle.likeCount || 0) + (response.liked ? 1 : -1));
       message.success(response.liked ? "已点赞。" : "已取消点赞。");
@@ -223,12 +371,16 @@ async function changeArticleAction(action: "like" | "thank" | "collect" | "watch
       if (response.thanked && !actionState.thanked) currentArticle.thankCount = (currentArticle.thankCount || 0) + 1;
       message.success("已感谢，已转赠 20 积分给作者。");
     } else if (action === "collect") {
-      const response = await bbsClient.article.collectArticle({ collectArticleReq: { articleId: currentArticle.id, active } });
+      const response = await bbsClient.article.collectArticle({
+        collectArticleReq: { articleId: currentArticle.id, active },
+      });
       currentArticle.viewerActionState = { ...actionState, collected: response.collected };
       currentArticle.collectCount = Math.max(0, (currentArticle.collectCount || 0) + (response.collected ? 1 : -1));
       message.success(response.collected ? "已收藏。" : "已取消收藏。");
     } else {
-      const response = await bbsClient.article.watchArticle({ watchArticleReq: { articleId: currentArticle.id, active } });
+      const response = await bbsClient.article.watchArticle({
+        watchArticleReq: { articleId: currentArticle.id, active },
+      });
       currentArticle.viewerActionState = { ...actionState, watched: response.watched };
       currentArticle.watchCount = Math.max(0, (currentArticle.watchCount || 0) + (response.watched ? 1 : -1));
       message.success(response.watched ? "已关注文章。" : "已取消关注文章。");
@@ -300,7 +452,10 @@ onMounted(() => {
       <article class="article-container">
         <div class="article-body">
           <div class="wrapper">
-            <h1 id="article-title" class="article-title">{{ articleState.title }}</h1>
+            <h1 id="article-title" class="article-title">
+              <span v-if="articleState.pin?.isPinned" class="article-pin-label">置顶</span>
+              {{ articleState.title }}
+            </h1>
             <div v-if="articleState.statement" class="article-statement">{{ articleState.statement }}</div>
             <MarkdownRenderer
               :key="data.article?.id"
@@ -316,8 +471,11 @@ onMounted(() => {
               :postscripts="postscripts"
               @added="addPostscript"
             />
-            <section v-if="canAddPostscript" aria-label="作者操作" class="article-author-actions">
-              <button type="button" @click="postscriptEditorOpen = true">添加附言</button>
+            <section v-if="isArticleAuthor" aria-label="作者操作" class="article-author-actions">
+              <button v-if="canAddPostscript" type="button" @click="postscriptEditorOpen = true">添加附言</button>
+              <button :disabled="actionPending === 'pin'" type="button" @click="openArticlePinDialog">
+                {{ actionPending === "pin" ? "正在处理…" : articleState.pin?.isPinned ? "取消置顶" : "置顶文章" }}
+              </button>
             </section>
             <section v-if="articleState.hasReward" id="articleRewardContent" class="article-reward">
               <header>
@@ -544,6 +702,73 @@ onMounted(() => {
         </a>
       </aside>
     </div>
+    <div
+      v-if="pinDialogOpen"
+      class="article-pin-dialog"
+      role="presentation"
+      @click.self="closePinDialog"
+      @keydown.esc="closePinDialog"
+    >
+      <section
+        ref="pinDialogPanel"
+        :aria-labelledby="'article-pin-dialog-title'"
+        :aria-busy="pinConfigurationLoading || actionPending === 'pin'"
+        aria-modal="true"
+        class="article-pin-dialog__panel"
+        role="dialog"
+        tabindex="-1"
+        @keydown.enter.prevent="submitArticlePin"
+      >
+        <h2 id="article-pin-dialog-title">{{ pinDialogMode === "cancel" ? "取消置顶" : "置顶文章" }}</h2>
+        <template v-if="pinDialogMode === 'cancel'">
+          <p>确定取消置顶？</p>
+        </template>
+        <template v-else>
+          <div v-if="pinConfigurationLoading" aria-live="polite" class="article-pin-dialog__status">
+            正在读取计费信息…
+          </div>
+          <template v-else-if="pinConfiguration">
+            <label class="article-pin-dialog__field" for="article-pin-duration">
+              <span>置顶时长</span>
+              <span class="article-pin-dialog__input-wrap">
+                <input
+                  id="article-pin-duration"
+                  ref="pinDurationInput"
+                  aria-describedby="article-pin-duration-help"
+                  :max="pinDurationMaximum"
+                  :min="1"
+                  :step="1"
+                  autofocus
+                  inputmode="numeric"
+                  required
+                  type="number"
+                  :value="pinDurationValue ?? ''"
+                  @input="updatePinDuration"
+                />
+                <span>分钟</span>
+              </span>
+            </label>
+            <div id="article-pin-duration-help" class="article-pin-dialog__pricing">
+              <span>每 {{ formatPinDuration(pinUnitSeconds || 0) }} {{ pinConfiguration.pinPoints }} 积分</span>
+              <span v-if="pinDurationMaximum">单次最长 {{ formatPinDuration(pinDurationMaximum * 60) }}</span>
+            </div>
+          </template>
+        </template>
+        <p v-if="pinDialogError" class="article-pin-dialog__error" role="alert">{{ pinDialogError }}</p>
+        <footer :class="{ 'article-pin-dialog__footer--create': pinDialogMode === 'create' }">
+          <p v-if="pinDialogMode === 'create' && pinDurationValid" class="article-pin-dialog__cost">
+            预计扣除 {{ pinPointsCost }} 积分
+          </p>
+          <button
+            :disabled="pinDialogMode === 'create' ? !canSubmitPin : actionPending === 'pin'"
+            type="button"
+            @click="submitArticlePin"
+          >
+            {{ actionPending === "pin" ? "正在处理…" : pinDialogMode === "cancel" ? "确认取消" : "确认置顶" }}
+          </button>
+        </footer>
+      </section>
+    </div>
   </div>
   <ErrorState
     v-else
@@ -566,6 +791,145 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+.article-pin-dialog {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 42%);
+}
+.article-pin-dialog__panel {
+  box-sizing: border-box;
+  width: min(100%, 360px);
+  padding: 20px;
+  border: 1px solid var(--layer-border-color);
+  border-radius: 4px;
+  background: var(--layer-background-color);
+  box-shadow: var(--shadow-overlay);
+}
+.article-pin-dialog__panel h2,
+.article-pin-dialog__panel p {
+  margin: 0;
+}
+.article-pin-dialog__panel h2 {
+  color: var(--text-color);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.article-pin-dialog__panel > p {
+  margin-top: 12px;
+  color: var(--text-fade-color);
+  line-height: 1.5;
+}
+.article-pin-dialog__field {
+  display: grid;
+  gap: 7px;
+  margin-top: 16px;
+  color: var(--text-color);
+  font-size: 14px;
+  font-weight: 500;
+}
+.article-pin-dialog__input-wrap {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  border: 1px solid var(--layer-border-color);
+  border-radius: 3px;
+  background: var(--background-color);
+}
+.article-pin-dialog__input-wrap:focus-within {
+  border-color: var(--primary-color);
+  outline: 2px solid color-mix(in srgb, var(--primary-color) 25%, transparent);
+  outline-offset: 1px;
+}
+.article-pin-dialog__input-wrap input {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+}
+.article-pin-dialog__input-wrap > span {
+  flex: 0 0 auto;
+  padding-right: 12px;
+  color: var(--text-fade-color);
+  font-size: 13px;
+}
+.article-pin-dialog__hint,
+.article-pin-dialog__pricing,
+.article-pin-dialog__status,
+.article-pin-dialog__error,
+.article-pin-dialog__cost {
+  margin-top: 8px !important;
+  font-size: 13px;
+}
+.article-pin-dialog__hint,
+.article-pin-dialog__pricing,
+.article-pin-dialog__status {
+  color: var(--text-fade-color) !important;
+}
+.article-pin-dialog__pricing {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  line-height: 1.5;
+}
+.article-pin-dialog__pricing span:last-child {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+.article-pin-dialog__cost {
+  color: var(--text-color) !important;
+  font-weight: 600;
+}
+.article-pin-dialog__error {
+  color: var(--error-color, #c73e3a) !important;
+}
+.article-pin-dialog__panel footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+.article-pin-dialog__panel footer.article-pin-dialog__footer--create {
+  justify-content: space-between;
+  gap: 16px;
+}
+.article-pin-dialog__panel footer .article-pin-dialog__cost {
+  margin: 0;
+}
+.article-pin-dialog__panel footer button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--layer-border-color);
+  border-radius: 3px;
+  background: var(--background-color);
+  color: var(--text-color);
+  cursor: pointer;
+  font: inherit;
+}
+.article-pin-dialog__panel footer button:last-child {
+  border-color: var(--primary-color);
+  background: var(--primary-color);
+  color: #fff;
+}
+.article-pin-dialog__panel footer button:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+.article-pin-dialog__panel footer button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 .article-poll__header,
 .article-poll__option,

@@ -27,10 +27,17 @@ function formatCount(value: number | undefined): string {
 <template>
   <div class="member-article-list list">
     <ul>
-      <li v-for="article in articles" :key="article.id">
+      <li
+        v-for="article in articles"
+        :key="article.id"
+        :class="{ 'article-list__item--pinned': article.pin?.isPinned }"
+      >
         <div class="member-article-list__head">
           <h2>
-            <AppLink :href="`/article/${article.id}`" class="ft-a-title">{{ article.title || "未命名文章" }}</AppLink>
+            <AppLink :href="`/article/${article.id}`" class="ft-a-title">
+              <span v-if="article.pin?.isPinned" class="article-pin-label">置顶</span>
+              {{ article.title || "未命名文章" }}
+            </AppLink>
           </h2>
           <div class="member-article-list__stats ft-fade">
             <AppLink :href="`/article/${article.id}#comments`" class="ft-fade"

@@ -57,6 +57,10 @@ export const bbsClient = {
     const { ArticleSearchService } = await import("@bass/bbs-sdk-fetch/apis/ArticleSearchService");
     return throughBbsProxy(new ArticleSearchService(bbsConfiguration));
   }),
+  systemConfiguration: deferBbsService(async () => {
+    const { SystemConfigurationService } = await import("@bass/bbs-sdk-fetch/apis/SystemConfigurationService");
+    return throughBbsProxy(new SystemConfigurationService(bbsConfiguration));
+  }),
   auth: deferBbsService(async () => {
     const { AuthService } = await import("@bass/bbs-sdk-fetch/apis/AuthService");
     return throughBbsProxy(new AuthService(bbsConfiguration));

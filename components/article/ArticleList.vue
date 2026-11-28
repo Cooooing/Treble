@@ -30,7 +30,11 @@ function formatCount(value: number | undefined): string {
 <template>
   <div :class="{ 'article-list--compact': compact }" class="article-list list">
     <ul>
-      <li v-for="article in articles" :key="article.id">
+      <li
+        v-for="article in articles"
+        :key="article.id"
+        :class="{ 'article-list__item--pinned': article.pin?.isPinned }"
+      >
         <template v-if="compact">
           <div class="article-list__compact-row">
             <MemberLink :username="article.authorUser?.name || ''">
@@ -43,9 +47,10 @@ function formatCount(value: number | undefined): string {
               />
             </MemberLink>
             <div class="article-list__compact-details fn-flex-1">
-              <AppLink :href="`/article/${article.id}`" class="title fn-ellipsis">{{
-                article.title || "未命名文章"
-              }}</AppLink>
+              <AppLink :href="`/article/${article.id}`" class="title fn-ellipsis">
+                <span v-if="article.pin?.isPinned" class="article-pin-label">置顶</span>
+                {{ article.title || "未命名文章" }}
+              </AppLink>
             </div>
             <AppLink
               :aria-label="`${article.replyCount || 0} 条回复`"
@@ -65,9 +70,10 @@ function formatCount(value: number | undefined): string {
                 :tags="article.tags"
               />
               <h2>
-                <AppLink :href="`/article/${article.id}`" class="ft-a-title">{{
-                  article.title || "未命名文章"
-                }}</AppLink>
+                <AppLink :href="`/article/${article.id}`" class="ft-a-title">
+                  <span v-if="article.pin?.isPinned" class="article-pin-label">置顶</span>
+                  {{ article.title || "未命名文章" }}
+                </AppLink>
               </h2>
             </div>
             <div class="article-list__stats ft-fade">
