@@ -9,6 +9,7 @@ import EmptyState from "@/components/feedback/EmptyState.vue";
 import { message } from "@/components/feedback/message";
 import Icon from "@/components/ui/Icon.vue";
 import { notifyPrivateChatRead } from "@/services/privateChatState";
+import { currentAccount } from "@/services/sessionState";
 import { getRealtimeConnection, getRealtimeNodeUrl, type RealtimeTicket } from "@/services/realtime";
 import { useChatTimeline } from "@/services/chatTimeline";
 import { bbsClient } from "@/utils/sdk";
@@ -70,7 +71,7 @@ const selectedConversation = computed(() =>
     : undefined,
 );
 const currentUserID = computed(() => {
-  const userID = pageContext.user?.profile?.id;
+  const userID = currentAccount.value?.profile?.id;
   return userID === undefined ? undefined : String(userID);
 });
 const privateChatStyle = computed(() => ({

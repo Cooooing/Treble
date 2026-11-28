@@ -1,0 +1,14 @@
+{$TREBLE_HOST:localhost} {
+  encode zstd gzip
+
+  @bbsApi path /api/bbs /api/bbs/*
+  handle @bbsApi {
+    uri strip_prefix /api/bbs
+    header Cache-Control "no-store"
+    reverse_proxy {$BBS_BFF_UPSTREAM:http://bff-bbs:8001}
+  }
+
+  handle {
+    reverse_proxy {$TREBLE_UPSTREAM:http://treble:2324}
+  }
+}

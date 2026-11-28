@@ -1,5 +1,5 @@
-import { getPageContext } from "vike/getPageContext";
 import { Configuration, type FetchAPI, type Middleware } from "@bass/bbs-sdk-fetch/runtime";
+import { getBbsAccessToken } from "@/services/bbsTokens";
 
 const bffRequestTimeoutMs = 3_000;
 const retryableBffStatuses = new Set([502, 503, 504]);
@@ -72,58 +72,8 @@ export function createSdkFetch(options: { proxyPath: string }): FetchAPI {
 
     if (import.meta.env.SSR) {
       const { bffUrl } = await import("./server");
-      const pageContext = getPageContext({ asyncHook: true });
-      const cookie = pageContext?.headers?.cookie;
-      const sid = cookie
-        ?.split(";")
-        .map((part) => part.trim())
-        .find((part) => part.startsWith("treble.sid="))
-        ?.slice("treble.sid=".length);
-      const requestId = pageContext?.headers?.["x-request-id"] || createClientIdentifier();
       const headers = new Headers(init?.headers);
-      headers.set("x-request-id", requestId);
-      if (sid) {
-        const { getUsableSession, refreshSession } = await import("../../server/bbsGateway");
-        const decodedSID = decodeURIComponent(sid);
-        let session: Awaited<ReturnType<typeof getUsableSession>>;
-        try {
-          session = await getUsableSession(
-            { bffUrl, isProduction: process.env.NODE_ENV === "production" },
-            decodedSID,
-            requestId,
-          );
-        } catch {
-          // Public SSR reads remain anonymous while the Treble session store is unavailable.
-          session = undefined;
-        }
-        if (session) {
-          pageContext?.headersResponse?.set("cache-control", "private, no-store");
-          pageContext?.headersResponse?.set("vary", "Cookie");
-          headers.set("authorization", `Bearer ${session.accessToken}`);
-          const bffRequestURL = toBffUrl(url, options.proxyPath, bffUrl);
-          let response = await fetchSsrBff(bffRequestURL, () => ({
-            ...init,
-            headers,
-            signal: AbortSignal.timeout(bffRequestTimeoutMs),
-          }));
-          if (response.status !== 401) return response;
-          const refreshed = await refreshSession(
-            { bffUrl, isProduction: process.env.NODE_ENV === "production" },
-            decodedSID,
-            session,
-            requestId,
-          );
-          if (refreshed) {
-            headers.set("authorization", `Bearer ${refreshed.accessToken}`);
-            response = await fetchSsrBff(bffRequestURL, () => ({
-              ...init,
-              headers,
-              signal: AbortSignal.timeout(bffRequestTimeoutMs),
-            }));
-          }
-          return response;
-        }
-      }
+      headers.set("x-request-id", createClientIdentifier());
       return fetchSsrBff(toBffUrl(url, options.proxyPath, bffUrl), () => ({
         ...init,
         headers,
@@ -134,15 +84,33 @@ export function createSdkFetch(options: { proxyPath: string }): FetchAPI {
     const proxyUrl = toBbsProxyUrl(url, options.proxyPath);
     const headers = new Headers(init?.headers);
     headers.set("x-request-id", createClientIdentifier());
-    if (init?.method && !["GET", "HEAD", "OPTIONS"].includes(init.method.toUpperCase())) {
-      const csrf = document.cookie
-        .split(";")
-        .map((part) => part.trim())
-        .find((part) => part.startsWith("treble.csrf="))
-        ?.slice("treble.csrf=".length);
-      if (csrf) headers.set("x-treble-csrf", decodeURIComponent(csrf));
+    const path = new URL(proxyUrl, window.location.origin).pathname;
+    const isAnonymousAuthEndpoint = [
+      "/v1/user/auth/login",
+      "/v1/user/auth/refresh-token",
+      "/v1/user/auth/register",
+      "/v1/user/auth/register-availability",
+      "/v1/user/auth/password-reset/start",
+      "/v1/user/auth/password-reset/complete",
+    ].some((endpoint) => path.endsWith(endpoint));
+    const accessToken = isAnonymousAuthEndpoint ? undefined : await getBbsAccessToken();
+    if (accessToken) {
+      headers.set("authorization", `Bearer ${accessToken}`);
     }
-    return fetch(proxyUrl, { ...init, headers });
+    let response = await fetch(proxyUrl, {
+      ...init,
+      headers,
+      credentials: "omit",
+      cache: accessToken ? "no-store" : init?.cache,
+    });
+    if (response.status !== 401 || !accessToken) return response;
+
+    const refreshedAccessToken = await getBbsAccessToken(true);
+    if (!refreshedAccessToken) return response;
+    await response.body?.cancel();
+    headers.set("authorization", `Bearer ${refreshedAccessToken}`);
+    response = await fetch(proxyUrl, { ...init, headers, credentials: "omit", cache: "no-store" });
+    return response;
   };
 }
 

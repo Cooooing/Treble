@@ -14,5 +14,5 @@ export default {
 
   ssr: true,
   clientRouting: true,
-  passToClient: ["user", "sessionRestoreRequired"],
+  passToClient: ["user"],
 } as Config;

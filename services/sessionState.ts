@@ -1,5 +1,6 @@
 import { shallowRef } from "vue";
 import type { RespCurrentAccount } from "@bass/bbs-sdk-fetch/models/RespCurrentAccount";
+import { clearBbsTokens, hasBbsTokenState, subscribeBbsTokenEvents } from "@/services/bbsTokens";
 import { ApiError, bbsClient } from "@/utils/sdk";
 
 export const currentAccount = shallowRef<RespCurrentAccount>();
@@ -10,6 +11,7 @@ export function setCurrentAccount(account?: RespCurrentAccount) {
 }
 
 export async function restoreCurrentUser() {
+  if (!hasBbsTokenState()) return undefined;
   try {
     const response = await bbsClient.account.getCurrentAccount({ body: {} });
     setCurrentAccount(response.account);
@@ -24,5 +26,12 @@ export async function restoreCurrentUser() {
 }
 
 export function clearAuthState() {
+  clearBbsTokens();
   setCurrentAccount();
+}
+
+if (typeof window !== "undefined") {
+  subscribeBbsTokenEvents((event) => {
+    if (event === "logout") setCurrentAccount();
+  });
 }

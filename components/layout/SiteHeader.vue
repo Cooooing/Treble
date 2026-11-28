@@ -30,7 +30,7 @@ import {
   removeSearchHistory,
   saveSearchHistory,
 } from "@/services/searchHistory";
-import { currentAccount, restoreCurrentUser, setCurrentAccount } from "@/services/sessionState";
+import { currentAccount, restoreCurrentUser } from "@/services/sessionState";
 import { openWorkCountdownSettings } from "@/services/workCountdown";
 import { bbsClient } from "@/utils/sdk";
 import { visibleLocationPart } from "@/utils/location";
@@ -48,10 +48,7 @@ const receivedNotificationIDs = new Set<string>();
 let unsubscribeNotification: (() => void) | undefined;
 let unsubscribePrivateChat: (() => void) | undefined;
 
-const account = computed(() => {
-  if (typeof window === "undefined") return pageContext.user;
-  return currentAccount.value || pageContext.user;
-});
+const account = computed(() => currentAccount.value);
 const locationCity = computed(() => {
   if (account.value) return normalizeCity(account.value.location?.city);
   return normalizeCity(guestCity.value);
@@ -70,24 +67,10 @@ function normalizeCity(value?: string): string | undefined {
 }
 
 async function syncClientAccount() {
-  // SSR seeds the first client render. Reconcile it once after hydration so a
-  // stale SSR snapshot cannot keep an obsolete avatar URL for the whole visit.
-  if (!currentAccount.value && pageContext.user) setCurrentAccount(pageContext.user);
-  if (currentAccount.value) {
-    try {
-      await restoreCurrentUser();
-    } catch {
-      // Keep the SSR snapshot: a transient restore failure is not a logout.
-    }
-    return;
-  }
-
-  if (pageContext.sessionRestoreRequired) {
-    try {
-      await restoreCurrentUser();
-    } catch {
-      // A transient account restore error is not proof that this browser logged out.
-    }
+  try {
+    await restoreCurrentUser();
+  } catch {
+    // A transient account restore failure is not proof that this browser logged out.
   }
 }
 
@@ -231,14 +214,6 @@ onBeforeUnmount(() => {
   document.removeEventListener("pointerdown", closeWhenClickingOutside);
   document.removeEventListener("keydown", closeOnEscape);
 });
-
-watch(
-  () => pageContext.user,
-  (nextAccount) => {
-    if (typeof window === "undefined") return;
-    if (!currentAccount.value && nextAccount) setCurrentAccount(nextAccount);
-  },
-);
 
 watch(
   () => pageContext.urlPathname,

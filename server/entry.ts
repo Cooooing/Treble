@@ -1,21 +1,46 @@
 import { apply, serve } from "@photonjs/express";
 import express from "express";
 import dotenv from "dotenv";
-import { createBbsGateway, ensureCsrfCookie } from "./bbsGateway";
 import { pageStatusMiddleware } from "./pageStatus";
 import { runtimeConfigHandler } from "./runtimeConfig";
 
 export default await startServer();
 
+function createDevelopmentBbsProxy(bffUrl: string) {
+  return async (request: express.Request, response: express.Response, next: express.NextFunction) => {
+    const headers = new Headers();
+    Object.entries(request.headers).forEach(([name, value]) => {
+      if (!value || ["connection", "host"].includes(name.toLowerCase())) return;
+      headers.set(name, Array.isArray(value) ? value.join(", ") : value);
+    });
+    const path = (request.originalUrl || "/").replace(/^\/api\/bbs(?=\/|$)/, "") || "/";
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30_000);
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      const body = chunks.length ? Buffer.concat(chunks) : undefined;
+      const upstream = await fetch(new URL(path, bffUrl), {
+        method: request.method,
+        headers,
+        body,
+        signal: controller.signal,
+      });
+      upstream.headers.forEach((value, name) => {
+        if (!["connection", "content-length"].includes(name.toLowerCase())) response.setHeader(name, value);
+      });
+      response.status(upstream.status).end(Buffer.from(await upstream.arrayBuffer()));
+    } catch (error) {
+      next(error);
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+}
+
 async function startServer() {
   dotenv.config();
   const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 2324;
-  const isDevelopment = process.env.NODE_ENV !== "production";
-  const cookieSecureOverride = process.env.TREBLE_COOKIE_SECURE;
-  if (cookieSecureOverride !== undefined && cookieSecureOverride !== "true" && cookieSecureOverride !== "false") {
-    throw new Error("TREBLE_COOKIE_SECURE 必须为 true 或 false");
-  }
-  const secureCookies = cookieSecureOverride === undefined ? !isDevelopment : cookieSecureOverride === "true";
   const app = express();
 
   const bbsBffUrl = process.env.BBS_BFF_URL;
@@ -33,9 +58,13 @@ async function startServer() {
     }
   }
 
-  console.log(`BBS 会话网关：/api/bbs --> ${bbsBffUrl}`);
-  app.use(ensureCsrfCookie(secureCookies));
-  app.use("/api/bbs", createBbsGateway({ bffUrl: bbsBffUrl, isProduction: secureCookies }));
+  console.log(`BBS SSR 数据源：${bbsBffUrl}`);
+  if (process.env.NODE_ENV !== "production") {
+    // Photon owns the local dev listener, so Vite's proxy hook is not reached.
+    // This only preserves the same-origin edge contract locally; it keeps no
+    // session state and forwards Authorization without inspecting it.
+    app.use("/api/bbs", createDevelopmentBbsProxy(bbsBffUrl));
+  }
   app.get("/runtime-config.json", runtimeConfigHandler(realtimeNodeUrl));
   await apply(app, [pageStatusMiddleware]);
 

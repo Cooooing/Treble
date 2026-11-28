@@ -2,27 +2,30 @@
 
 Treble 是 Bass 社区平台的 SSR Web 客户端，提供社区浏览、账户会话、内容互动、通知与实时消息界面；业务数据和业务规则始终由 Bass 服务处理。
 
-Treble 不会将 Bass access token 或 refresh token 交给浏览器。浏览器只持有 HttpOnly 会话标识与 CSRF Cookie，Node 网关在服务端保存并使用双 token。
+公共页面始终匿名 SSR。登录后的浏览器持有仅属于 `bbs` 登录域的双 token：access token 仅留在标签页运行时内存，refresh token 及其有效期保存到同源 `localStorage`，以支持新标签页恢复登录态。Treble 不使用前端 Redis、服务端会话或认证 cookie。
+
+管理端前端拆分为独立 CSR 应用的目标结构、会话隔离与迁移顺序见[管理端前端 Monorepo 设计](docs/admin-frontend-monorepo.md)。
 
 ## 架构
 
 ```mermaid
 flowchart LR
-  browser[浏览器] -->|同源 /api/bbs/v1| treble[Treble SSR / Node 网关]
-  treble -->|HTTP| bff[Bass bff_bbs]
+  browser[浏览器] -->|匿名页面| treble[Treble SSR / Node]
+  browser -->|同源 /api/bbs/v1 + Bearer| proxy[Nginx/Caddy/CDN 反代]
+  treble -->|匿名 HTTP| bff[Bass bff_bbs]
+  proxy -->|HTTP| bff
   bff -->|gRPC| domain[Bass 领域服务]
-  treble -->|sid 映射双 token| redis[Redis 会话存储]
   browser -->|WebSocket| realtime[Bass realtime_node]
 ```
 
-| 边界            | 职责                                                                               |
-| --------------- | ---------------------------------------------------------------------------------- |
-| 浏览器          | 渲染页面、调用同源 `/api/bbs/v1/...`、保存非敏感 UI 状态。                         |
-| Treble 网关     | 校验 CSRF、生成请求 ID、保存服务端会话、注入 Authorization，并在需要时刷新 token。 |
-| `bff_bbs`       | 对外 HTTP 协议适配、账户与社区读模型聚合。                                         |
-| Bass 领域服务   | 账户、内容、通知、消息及其他业务事实。                                             |
-| Redis           | 仅保存 Treble `sid` 与 Bass 双 token 的映射，不向浏览器或公网暴露。                |
-| `realtime_node` | 向浏览器提供实时通知和私信连接。                                                   |
+| 边界            | 职责                                                                              |
+| --------------- | --------------------------------------------------------------------------------- |
+| 浏览器          | 渲染页面、调用同源 `/api/bbs/v1/...`、保管 BBS 双 token，并注入 `Authorization`。 |
+| Treble SSR      | 仅匿名渲染公共页面；不读取浏览器 token，不承担认证或授权。                        |
+| 同源反向代理    | 转发 `/api/bbs` 到 `bff_bbs`，不保存 token、会话或授权状态。                      |
+| `bff_bbs`       | 对外 HTTP 协议适配、账户与社区读模型聚合。                                        |
+| Bass 领域服务   | 账户、内容、通知、消息及其他业务事实。                                            |
+| `realtime_node` | 向浏览器提供实时通知和私信连接。                                                  |
 
 登录成功后，若地址携带合法的站内 `next` 参数，Treble 返回该页面；未指定、非法或跨站地址均返回首页。
 
@@ -34,7 +37,7 @@ Treble/
 |- components/  # 可复用 Vue 界面
 |- services/    # 面向页面的认证、内容、通知与实时状态组合
 |- utils/sdk/   # Bass BFF 生成 SDK、代理路径和响应处理
-|- server/      # Express/Photon 入口、BFF 网关和 Redis 会话仓库
+|- server/      # Express/Photon SSR 入口和运行时配置
 |- assets/      # 全局样式、图片和图标资源
 |- build/       # Vite 配置与构建插件
 `- types/       # 应用类型声明
@@ -82,15 +85,14 @@ cp .env.example .env
 
 开发环境至少填写以下变量：
 
-| 变量                | 说明                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `BBS_BFF_URL`       | Bass `bff_bbs` HTTP 地址；本地默认 `http://127.0.0.1:8001`。                                                 |
-| `REDIS_URL`         | Treble 私有会话 Redis。连接 Bass middleware 时使用 `redis://:<URL 编码的 REDIS_PASSWORD>@127.0.0.1:6379/0`。 |
-| `REALTIME_NODE_URL` | 浏览器可访问的 `realtime_node` 地址；本地默认 `http://127.0.0.1:8020`。                                      |
-| `PORT`              | Treble HTTP 端口；默认 `2324`。                                                                              |
-| `BASS_REPO`         | Bass 不在相邻 `../Bass` 时指定其本地路径。                                                                   |
+| 变量                | 说明                                                                    |
+| ------------------- | ----------------------------------------------------------------------- |
+| `BBS_BFF_URL`       | Bass `bff_bbs` HTTP 地址；本地默认 `http://127.0.0.1:8001`。            |
+| `REALTIME_NODE_URL` | 浏览器可访问的 `realtime_node` 地址；本地默认 `http://127.0.0.1:8020`。 |
+| `PORT`              | Treble HTTP 端口；默认 `2324`。                                         |
+| `BASS_REPO`         | Bass 不在相邻 `../Bass` 时指定其本地路径。                              |
 
-`REDIS_URL` 使用的密码必须与 Bass `ops/docker/.middleware.env` 中的 `REDIS_PASSWORD` 一致。密码包含 `@`、`:`、`/` 等 URL 保留字符时必须编码。`.env` 只供本机 Node 进程读取，不能提交到 Git。
+`.env` 只供本机 Node 进程读取，不能提交到 Git。Photon 服务入口会在开发环境将 `/api/bbs` 无状态同源转发到 `BBS_BFF_URL`；生产环境应由边缘反向代理提供同一规则。
 
 ### 3. 安装并启动
 
@@ -113,7 +115,7 @@ pnpm preview       # 预览构建结果
 
 `prettier.config.js` 是 Vue 与 TypeScript 的唯一格式化配置。`dist/`、`node_modules/`、本机 `.env` 和 IDE 状态均不进入版本控制。
 
-网关请求会带有 `X-Treble-Proxy-Request-ID`。使用该值可在 Treble、BFF 与 Bass 服务日志之间关联一次请求。
+SDK 请求会带有 `X-Request-ID`。使用该值可在浏览器、BFF 与 Bass 服务日志之间关联一次请求。
 
 ## 部署
 
@@ -124,7 +126,9 @@ pnpm build
 docker build -t treble .
 ```
 
-运行容器时通过环境变量提供 `BBS_BFF_URL`、`REDIS_URL`、`REALTIME_NODE_URL` 和 `PORT`。生产环境使用 HTTPS、受保护的 Redis、独立密钥和可公开访问的 realtime 入口；不要将 `.env` 复制进镜像。
+运行容器时通过环境变量提供 `BBS_BFF_URL`、`REALTIME_NODE_URL` 和 `PORT`。生产环境使用 HTTPS，并以 Nginx、Caddy 或 CDN 将同源 `/api/bbs` 转发到 `bff_bbs`：必须原样转发 `Authorization`，且对该路径、登录响应和刷新响应使用 bypass/no-store，不能以 URL 作为共享缓存键。[Caddy 示例](deploy/Caddyfile.example) 可将入口请求分别转发到 Treble SSR 容器和 `bff_bbs`。不要将 `.env` 复制进镜像。
+
+refresh token 持久化在同源 `localStorage` 是为了新标签页保持登录态，代价是同源 XSS 可读取它。因此主站必须使用严格 CSP、禁止未审计第三方脚本，并把所有富文本不可信内容隔离和净化；`bff_bbs` 仍是唯一的认证、授权与输入校验边界。
 
 ## 延伸阅读
 

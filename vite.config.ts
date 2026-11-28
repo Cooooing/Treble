@@ -3,7 +3,6 @@ import path from "path";
 import { wrapperEnv } from "./build/utils";
 import { createVitePlugins } from "./build/vite/plugin";
 import { exclude, include } from "./build/vite/optimizer";
-import { createBbsGateway, ensureCsrfCookie } from "./server/bbsGateway";
 import { runtimeConfigHandler } from "./server/runtimeConfig";
 
 export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
@@ -35,6 +34,13 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
       cors: true,
       hmr: true,
       allowedHosts: true,
+      proxy: {
+        "/api/bbs": {
+          target: bbsBffUrl.origin,
+          changeOrigin: true,
+          rewrite: (requestPath) => requestPath.replace(/^\/api\/bbs/, ""),
+        },
+      },
       fs: {
         allow: [root, bassRepo],
       },
@@ -54,10 +60,8 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
     plugins: [
       ...createVitePlugins(viteEnv, isBuild),
       {
-        name: "treble-bbs-session-gateway",
+        name: "treble-runtime-config",
         configureServer(server) {
-          server.middlewares.use(ensureCsrfCookie(false));
-          server.middlewares.use("/api/bbs", createBbsGateway({ bffUrl: bbsBffUrl.toString(), isProduction: false }));
           server.middlewares.use("/runtime-config.json", runtimeConfigHandler(realtimeNodeUrl));
         },
       },
