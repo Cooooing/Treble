@@ -9,7 +9,7 @@ import ContentPanel from "@/components/layout/ContentPanel.vue";
 import AppLink from "@/components/ui/AppLink.vue";
 import ErrorState from "@/components/feedback/ErrorState.vue";
 import { pageNumber } from "@/utils/page";
-import type { Data } from "./+data";
+import type { Data } from "./+data.client";
 
 const { rows, page, error } = toRefs(useData<Data>());
 const historyRows = computed(() => (rows.value || []) as ArticleViewHistoryItem[]);

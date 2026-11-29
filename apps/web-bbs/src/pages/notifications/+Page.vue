@@ -9,7 +9,7 @@ import { fromNow } from "@/utils/date";
 import { bbsClient } from "@/utils/sdk";
 import EmptyState from "@/components/feedback/EmptyState.vue";
 import ErrorState from "@/components/feedback/ErrorState.vue";
-import type { Data } from "./+data";
+import type { Data } from "./+data.client";
 
 const { rows, error } = toRefs(useData<Data>());
 const notifications = ref<RespNotification[]>(rows.value || []);

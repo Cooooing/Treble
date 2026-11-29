@@ -5,7 +5,7 @@ import type { Moonbreeze } from "@bass/bbs-sdk-fetch/models/Moonbreeze";
 import MoonbreezeList from "@/components/moonbreeze/MoonbreezeList.vue";
 import MoonbreezeSidebar from "@/components/moonbreeze/MoonbreezeSidebar.vue";
 import ErrorState from "@/components/feedback/ErrorState.vue";
-import type { Data } from "./+data";
+import type { Data } from "./+data.client";
 
 const data = useData<Data>();
 const rows = ref<Moonbreeze[]>([...data.rows]);

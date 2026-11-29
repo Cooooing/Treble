@@ -6,7 +6,7 @@ import ViewHistorySidebar from "@/components/history/ViewHistorySidebar.vue";
 import MoonbreezeSidebar from "@/components/moonbreeze/MoonbreezeSidebar.vue";
 import ContentSidebar from "@/components/layout/ContentSidebar.vue";
 import ErrorState from "@/components/feedback/ErrorState.vue";
-import { Data } from "./+data";
+import { Data } from "./+data.client";
 
 const { rows, tags, domains, moonbreezes, viewHistory, error } = toRefs(useData<Data>());
 </script>
