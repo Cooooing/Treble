@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - common
+
+allowBuilds:
+  esbuild: true
+
+minimumReleaseAge: 0
+
+overrides:
+  '@photonjs/core': 0.1.8
+  '@photonjs/runtime': 0.1.6
+  srvx: 0.12.8

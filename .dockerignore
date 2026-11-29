@@ -1,8 +1,8 @@
-# The runtime image needs only the prebuilt server and pnpm manifests.
-*
-!dist/
-!dist/**
-!package.json
-!pnpm-lock.yaml
-!pnpm-workspace.yaml
-!Dockerfile
+**/node_modules
+**/dist
+.git
+.gitnexus
+.idea
+.vscode
+**/.env
+*.log
