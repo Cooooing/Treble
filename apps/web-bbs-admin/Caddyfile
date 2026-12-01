@@ -1,13 +1,11 @@
 :80 {
 	encode zstd gzip
-
 	@adminApi path /api/bbs-admin /api/bbs-admin/*
 	handle @adminApi {
 		uri strip_prefix /api/bbs-admin
 		header Cache-Control "no-store"
 		reverse_proxy {$BBS_ADMIN_BFF_UPSTREAM:http://bff-bbs-admin:8002}
 	}
-
 	handle {
 		root * /srv
 		try_files {path} /index.html

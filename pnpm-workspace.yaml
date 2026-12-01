@@ -1,9 +1,12 @@
 packages:
   - apps/*
+  - apps/*/packages/*
   - common
 
 allowBuilds:
   esbuild: true
+  '@parcel/watcher': false
+  vue-demi: false
 
 minimumReleaseAge: 0
 

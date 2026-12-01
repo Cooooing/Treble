@@ -100,7 +100,7 @@ pnpm install
 pnpm dev:bbs
 ```
 
-主站打开 `http://127.0.0.1:2324`。后台在独立终端中运行 `pnpm dev:bbs-admin`，默认打开 `http://127.0.0.1:5173`。在 Bass Consul UI 中确认后端服务已加入本地环境；浏览器 Network 面板中的 BFF 请求应使用同源路径，而不是直接访问 BFF 地址。
+主站打开 `http://127.0.0.1:2324`。后台在独立终端中运行 `pnpm dev:bbs-admin`，固定打开 `http://127.0.0.1:9527`；端口被占用时启动直接失败。在 Bass Consul UI 中确认后端服务已加入本地环境；浏览器 Network 面板中的 BFF 请求应使用同源路径，而不是直接访问 BFF 地址。
 
 ## 开发与验证
 
@@ -131,4 +131,4 @@ CI publishes the BBS image as `web-bbs:latest` and the admin image as
 
 refresh token 持久化在同源 `localStorage` 是为了新标签页保持登录态，代价是同源 XSS 可读取它。因此主站必须使用严格 CSP、禁止未审计第三方脚本，并把所有富文本不可信内容隔离和净化；`bff_bbs` 仍是唯一的认证、授权与输入校验边界。
 
-后台 Caddy 镜像在同源 `/api/bbs-admin` 转发 `Authorization` 到 `bff_bbs_admin`，并禁用该路径缓存。后台 access token 只保留在内存，refresh token 只留在当前标签页 `sessionStorage`；两个 token 均不得写入 cookie、URL、日志、埋点、`localStorage` 或 IndexedDB。后台契约发布后，必须由生成的 `bbs-admin-sdk` 处理登录、刷新及单次重试，服务端 RBAC 是唯一权限边界。
+后台 Caddy 镜像在同源 `/api/bbs-admin` 转发 `Authorization` 到 `bff_bbs_admin`，并禁用该路径缓存。管理端是 Vite 构建的纯静态 Vue 应用：access token 只保留在内存，refresh token 存于同源 `localStorage`，以便新标签页和页面刷新恢复登录态；两个 token 均不得写入 cookie、URL、日志或埋点。前端只根据 BFF 返回的权限目录渲染菜单和按钮，BFF 与领域服务仍是唯一的权限裁决边界。
