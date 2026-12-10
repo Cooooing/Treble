@@ -32,6 +32,13 @@ export function clearAuthState() {
 
 if (typeof window !== "undefined") {
   subscribeBbsTokenEvents((event) => {
-    if (event === "logout") setCurrentAccount();
+    if (event === "logout") {
+      setCurrentAccount();
+      return;
+    }
+    if (event === "login") {
+      setCurrentAccount();
+      void restoreCurrentUser().catch(() => undefined);
+    }
   });
 }

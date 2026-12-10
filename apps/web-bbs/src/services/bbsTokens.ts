@@ -13,14 +13,15 @@ interface PersistedRefreshToken {
   sessionExpiresAt?: string;
 }
 
-const refreshStorageKey = "treble:bbs:refresh-token:v1";
-const refreshLockStorageKey = "treble:bbs:refresh-lock:v1";
+const refreshStorageKey = "treble:bbs:refresh-token";
+const refreshLockStorageKey = "treble:bbs:refresh-lock";
 const refreshEndpoint = "/api/bbs/v1/user/auth/refresh-token";
 const refreshBeforeMs = 5_000;
 const tokenListeners = new Set<(event: TokenEvent) => void>();
 
 let accessToken: string | undefined;
 let accessTokenExpiresAt: number | undefined;
+let knownSessionExpiresAt: string | undefined;
 let refreshPromise: Promise<string | undefined> | undefined;
 let channel: BroadcastChannel | undefined;
 
@@ -54,10 +55,13 @@ function readRefreshToken(): PersistedRefreshToken | undefined {
     const sessionExpiresAt = toTimestamp(token.sessionExpiresAt);
     if ((expiresAt && expiresAt <= Date.now()) || (sessionExpiresAt && sessionExpiresAt <= Date.now())) {
       window.localStorage.removeItem(refreshStorageKey);
+      knownSessionExpiresAt = undefined;
       return undefined;
     }
+    knownSessionExpiresAt = token.sessionExpiresAt;
     return token;
   } catch {
+    knownSessionExpiresAt = undefined;
     return undefined;
   }
 }
@@ -75,7 +79,7 @@ function getChannel() {
   if (!isBrowser() || typeof BroadcastChannel === "undefined") return undefined;
   channel ??= new BroadcastChannel("treble:bbs-auth");
   channel.onmessage = (event: MessageEvent<TokenEvent>) => {
-    if (event.data === "logout") {
+    if (event.data === "logout" || event.data === "login") {
       accessToken = undefined;
       accessTokenExpiresAt = undefined;
     }
@@ -109,6 +113,7 @@ export function setBbsTokens(response: TokenResponse, event: Extract<TokenEvent,
   }
   accessToken = response.accessToken;
   accessTokenExpiresAt = toTimestamp(response.accessTokenExpiresAt);
+  knownSessionExpiresAt = toISOString(response.sessionExpiresAt);
   writeRefreshToken({
     refreshToken: response.refreshToken,
     refreshTokenExpiresAt: toISOString(response.refreshTokenExpiresAt),
@@ -121,6 +126,7 @@ export function clearBbsTokens() {
   if (!isBrowser()) return;
   accessToken = undefined;
   accessTokenExpiresAt = undefined;
+  knownSessionExpiresAt = undefined;
   try {
     window.localStorage.removeItem(refreshStorageKey);
   } catch {
@@ -178,32 +184,44 @@ async function withRefreshLock<T>(callback: () => Promise<T>) {
   }
 
   const lockId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
+  while (true) {
     try {
       const rawLock = window.localStorage.getItem(refreshLockStorageKey);
       const lock = rawLock ? (JSON.parse(rawLock) as { id?: string; expiresAt?: number }) : undefined;
       if (!lock?.expiresAt || lock.expiresAt <= Date.now()) {
         window.localStorage.setItem(
           refreshLockStorageKey,
-          JSON.stringify({ id: lockId, expiresAt: Date.now() + 10_000 }),
+          JSON.stringify({ id: lockId, expiresAt: Date.now() + 30_000 }),
         );
         const confirmed = JSON.parse(window.localStorage.getItem(refreshLockStorageKey) || "{}") as { id?: string };
         if (confirmed.id === lockId) {
+          await new Promise((resolve) => window.setTimeout(resolve, 25));
+          const rechecked = JSON.parse(window.localStorage.getItem(refreshLockStorageKey) || "{}") as { id?: string };
+          if (rechecked.id !== lockId) continue;
+          const renew = () => {
+            const current = JSON.parse(window.localStorage.getItem(refreshLockStorageKey) || "{}") as { id?: string };
+            if (current.id === lockId) {
+              window.localStorage.setItem(
+                refreshLockStorageKey,
+                JSON.stringify({ id: lockId, expiresAt: Date.now() + 30_000 }),
+              );
+            }
+          };
+          const renewal = window.setInterval(renew, 10_000);
           try {
             return await callback();
           } finally {
+            window.clearInterval(renewal);
             const current = JSON.parse(window.localStorage.getItem(refreshLockStorageKey) || "{}") as { id?: string };
             if (current.id === lockId) window.localStorage.removeItem(refreshLockStorageKey);
           }
         }
       }
     } catch {
-      return callback();
+      throw new Error("无法协调跨标签页的登录状态刷新。");
     }
     await new Promise((resolve) => window.setTimeout(resolve, 50));
   }
-  return callback();
 }
 
 export function getBbsAccessToken(forceRefresh = false) {
@@ -226,7 +244,15 @@ if (isBrowser()) {
     if (!event.newValue) {
       accessToken = undefined;
       accessTokenExpiresAt = undefined;
+      knownSessionExpiresAt = undefined;
       notify("logout", false);
+      return;
     }
+
+    const previousSessionExpiresAt = knownSessionExpiresAt;
+    const stored = readRefreshToken();
+    accessToken = undefined;
+    accessTokenExpiresAt = undefined;
+    notify(stored?.sessionExpiresAt !== previousSessionExpiresAt ? "login" : "refresh", false);
   });
 }

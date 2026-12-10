@@ -11,11 +11,13 @@ import { logout } from "@/services/auth";
 import {
   initializeNotificationState,
   refreshUnreadNotificationCount,
+  resetNotificationState,
   unreadNotificationCount,
 } from "@/services/notificationState";
 import {
   initializePrivateChatState,
   refreshUnreadPrivateChatCount,
+  resetPrivateChatState,
   unreadPrivateChatCount,
 } from "@/services/privateChatState";
 import {
@@ -47,6 +49,7 @@ const guestCity = ref<string>();
 const receivedNotificationIDs = new Set<string>();
 let unsubscribeNotification: (() => void) | undefined;
 let unsubscribePrivateChat: (() => void) | undefined;
+let accountSessionGeneration = 0;
 
 const account = computed(() => currentAccount.value);
 const locationCity = computed(() => {
@@ -200,14 +203,26 @@ onMounted(async () => {
       guestCity.value = undefined;
     }
   }
-  if (account.value) {
+});
+
+watch(
+  () => account.value?.profile?.id,
+  async (accountID) => {
+    const generation = ++accountSessionGeneration;
+    disconnectRealtime();
+    stopRealtimeConnection();
+    resetNotificationState();
+    resetPrivateChatState();
+    receivedNotificationIDs.clear();
+    if (!accountID) return;
+
     initializeNotificationState();
     initializePrivateChatState();
-    await refreshUnreadNotificationCount();
-    await refreshUnreadPrivateChatCount();
+    await Promise.all([refreshUnreadNotificationCount(), refreshUnreadPrivateChatCount()]);
+    if (generation !== accountSessionGeneration || account.value?.profile?.id !== accountID) return;
     void connectRealtime();
-  }
-});
+  },
+);
 
 onBeforeUnmount(() => {
   disconnectRealtime();

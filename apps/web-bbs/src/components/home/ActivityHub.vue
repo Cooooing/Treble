@@ -62,34 +62,34 @@ const holidayLine1 = computed(() => {
   if (!info?.type || info.type === "HOLIDAY_TYPE_UNSPECIFIED") return "距离放假还有 🎉";
   if (info.type === "HOLIDAY_TYPE_WORKDAY" || info.type === "HOLIDAY_TYPE_MAKEUP_WORKDAY") {
     if (info.daysToHoliday === 1) {
-      return `今天提桶!<br>明天跑路!<br>${info.holidayName || "假期"}加载中...`;
+      return `今天提桶!\n明天跑路!\n${info.holidayName || "假期"}加载中...`;
     }
     if (info.type === "HOLIDAY_TYPE_MAKEUP_WORKDAY") {
-      return `调休不摸🐟，天理难容！<br>距离${info.holidayName || "假期"}还有`;
+      return `调休不摸🐟，天理难容！\n距离${info.holidayName || "假期"}还有`;
     }
-    return `摸 🐟 加油！<br>距离${info.holidayName || "假期"}还有`;
+    return `摸 🐟 加油！\n距离${info.holidayName || "假期"}还有`;
   }
   if (info.daysRemaining === 1) {
-    return `😰 今天是${info.dayName || "假期"}<br><b>假期余额严重不足❗❗❗️</b>`;
+    return `😰 今天是${info.dayName || "假期"}\n假期余额严重不足❗❗❗️`;
   }
-  return `${info.dayName || "假期"}快乐 🏖️<br><div>假期余额还有<b>${info.daysRemaining ?? 0}</b>天！</div>`;
+  return `${info.dayName || "假期"}快乐 🏖️\n假期余额还有${info.daysRemaining ?? 0}天！`;
 });
 
 const holidayLine2 = computed(() => {
   const info = holiday.value;
   if (!info?.type || info.type === "HOLIDAY_TYPE_UNSPECIFIED") {
-    return '<span class="activity-hub__day">?</span><span class="activity-hub__day-unit">天</span>';
+    return { type: "count" as const, days: "?" };
   }
   if (info.type === "HOLIDAY_TYPE_WORKDAY" || info.type === "HOLIDAY_TYPE_MAKEUP_WORKDAY") {
     if (info.daysToHoliday === 1) {
-      return '<span style="font-size:20px;color:#0cc958;font-weight:bold;">🎉明天放假</span>';
+      return { type: "message" as const, text: "🎉明天放假", tone: "positive" as const };
     }
-    return `<span class="activity-hub__day">${info.daysToHoliday ?? "?"}</span><span class="activity-hub__day-unit">天</span>`;
+    return { type: "count" as const, days: String(info.daysToHoliday ?? "?") };
   }
   if (info.daysRemaining === 1) {
-    return '<span style="font-size:19px;color:#c9320c;">明天上班 😭</span>';
+    return { type: "message" as const, text: "明天上班 😭", tone: "negative" as const };
   }
-  return '<span style="font-size:19px;color:#63bf8a;">今日休息 ⛺️</span>';
+  return { type: "message" as const, text: "今日休息 ⛺️", tone: "rest" as const };
 });
 
 async function loadLiveness() {
@@ -137,10 +137,18 @@ async function claimYesterdayReward() {
         <div class="activity-hub__left">
           <article class="activity-hub__card activity-hub__card--holiday">
             <div class="activity-hub__card-main">
-              <div class="activity-hub__card-title" v-html="holidayLine1"></div>
+              <div class="activity-hub__card-title">{{ holidayLine1 }}</div>
             </div>
             <div class="activity-hub__card-main">
-              <div class="activity-hub__card-subtitle" v-html="holidayLine2"></div>
+              <div class="activity-hub__card-subtitle">
+                <template v-if="holidayLine2.type === 'count'">
+                  <span class="activity-hub__day">{{ holidayLine2.days }}</span>
+                  <span class="activity-hub__day-unit">天</span>
+                </template>
+                <span v-else class="activity-hub__holiday-status" :class="`activity-hub__holiday-status--${holidayLine2.tone}`">
+                  {{ holidayLine2.text }}
+                </span>
+              </div>
             </div>
           </article>
 
@@ -265,6 +273,7 @@ async function claimYesterdayReward() {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.35;
+  white-space: pre-line;
 }
 
 .activity-hub__card-subtitle {
@@ -283,6 +292,24 @@ async function claimYesterdayReward() {
 .activity-hub__day-unit {
   color: var(--color-text-muted);
   font-size: 14px;
+}
+
+.activity-hub__holiday-status {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.activity-hub__holiday-status--positive {
+  color: #0cc958;
+  font-size: 20px;
+}
+
+.activity-hub__holiday-status--negative {
+  color: #c9320c;
+}
+
+.activity-hub__holiday-status--rest {
+  color: #63bf8a;
 }
 
 .activity-hub__card--liveness {

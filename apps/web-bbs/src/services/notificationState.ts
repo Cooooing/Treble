@@ -7,6 +7,7 @@ export const unreadNotificationCount = ref(0);
 
 let channel: BroadcastChannel | undefined;
 let refreshPromise: Promise<void> | undefined;
+let accountGeneration = 0;
 
 function notificationChannel() {
   if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return undefined;
@@ -18,16 +19,26 @@ function notificationChannel() {
 }
 
 export function refreshUnreadNotificationCount() {
-  refreshPromise ??= bbsClient.notification
-    .countUnreadNotifications({ body: {} })
-    .then((response) => {
-      unreadNotificationCount.value = Number(response.count || 0);
-    })
-    .catch(() => undefined)
-    .finally(() => {
-      refreshPromise = undefined;
-    });
+  if (!refreshPromise) {
+    const generation = accountGeneration;
+    const request = bbsClient.notification
+      .countUnreadNotifications({ body: {} })
+      .then((response) => {
+        if (generation === accountGeneration) unreadNotificationCount.value = Number(response.count || 0);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (refreshPromise === request) refreshPromise = undefined;
+      });
+    refreshPromise = request;
+  }
   return refreshPromise;
+}
+
+export function resetNotificationState() {
+  accountGeneration += 1;
+  refreshPromise = undefined;
+  unreadNotificationCount.value = 0;
 }
 
 export function notifyNotificationRead() {

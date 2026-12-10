@@ -68,10 +68,12 @@ function pageNumbers(total: number, current: number) {
           <span v-if="pinLabel" class="comment-thread__badge">{{ pinLabel }}</span>
         </div>
         <section
+          v-if="thread.root.contentRender"
           class="vditor-reset comment"
           data-image-preview
-          v-html="thread.root.contentRender || thread.root.content"
+          v-html="thread.root.contentRender"
         />
+        <section v-else class="vditor-reset comment">{{ thread.root.content }}</section>
         <footer class="comment-thread__action">
           <span class="ft-fade">{{ thread.root.createdAt ? fromNow(thread.root.createdAt) : "刚刚" }}</span>
           <span class="comment-thread__action-buttons">
@@ -105,7 +107,8 @@ function pageNumbers(total: number, current: number) {
                 <MemberLink :username="reply.replyUser.name || ''">{{ memberDisplayName(reply.replyUser) }}</MemberLink
                 >：</span
               >
-              <span v-html="reply.contentRender || reply.content" />
+              <span v-if="reply.contentRender" v-html="reply.contentRender" />
+              <span v-else>{{ reply.content }}</span>
             </div>
             <footer class="comment-thread__action">
               <span>{{ reply.createdAt ? fromNow(reply.createdAt) : "刚刚" }}</span
