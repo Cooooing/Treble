@@ -1,6 +1,7 @@
 import {
   computed,
   nextTick,
+  onBeforeUnmount,
   onMounted,
   ref,
   watch,
@@ -36,6 +37,59 @@ function columnWidth(column: SizableColumn) {
 export function useResizableTable<T extends TableBaseData>(columns: ComputedRef<TableColumn<T>[]>) {
   const columnSizing = ref<Record<string, number>>({});
   const tableElement = ref<ComponentPublicInstance | Element | null>(null);
+  let pendingColumnSizing: Record<string, number> | undefined;
+  let sizingFrame: number | undefined;
+  let resizeObserver: ResizeObserver | undefined;
+
+  function flushColumnSizing() {
+    sizingFrame = undefined;
+    if (!pendingColumnSizing) return;
+    columnSizing.value = pendingColumnSizing;
+    pendingColumnSizing = undefined;
+  }
+
+  function updateColumnSizing(value: Record<string, number>) {
+    const current = pendingColumnSizing ?? columnSizing.value;
+    const changedColumn = columns.value.find((column) => {
+      const key = columnKey(column);
+      return key && value[key] !== undefined && value[key] !== current[key];
+    });
+    const changedKey = changedColumn && columnKey(changedColumn);
+    if (!changedColumn || !changedKey || changedColumn.resizable === false) {
+      pendingColumnSizing = value;
+    } else {
+      const next = { ...current, [changedKey]: value[changedKey] };
+      const delta = next[changedKey] - (current[changedKey] ?? columnWidth(changedColumn));
+      const changedIndex = columns.value.indexOf(changedColumn);
+      const candidates = columns.value
+        .map((column, index) => ({ column, index, key: columnKey(column) }))
+        .filter(
+          (candidate): candidate is { column: TableColumn<T>; index: number; key: string } =>
+            Boolean(candidate.key) && candidate.key !== changedKey && candidate.column.resizable !== false,
+        )
+        .sort((left, right) => {
+          const leftDistance = Math.abs(left.index - changedIndex);
+          const rightDistance = Math.abs(right.index - changedIndex);
+          if (leftDistance !== rightDistance) return leftDistance - rightDistance;
+          return left.index > changedIndex ? -1 : 1;
+        });
+
+      let remaining = Math.abs(delta);
+      for (const candidate of candidates) {
+        if (remaining <= 0) break;
+        const currentWidth = next[candidate.key] ?? columnWidth(candidate.column);
+        const minimumWidth = candidate.column.minSize ?? 0;
+        const capacity = delta > 0 ? currentWidth - minimumWidth : Number.POSITIVE_INFINITY;
+        const adjustment = Math.min(remaining, capacity);
+        if (adjustment <= 0) continue;
+        next[candidate.key] = currentWidth + (delta > 0 ? -adjustment : adjustment);
+        remaining -= adjustment;
+      }
+      pendingColumnSizing = next;
+    }
+
+    if (sizingFrame === undefined) sizingFrame = requestAnimationFrame(flushColumnSizing);
+  }
 
   function synchronizeColumnSizing() {
     const defaults = columns.value.reduce<Record<string, number>>((sizes, column) => {
@@ -49,22 +103,16 @@ export function useResizableTable<T extends TableBaseData>(columns: ComputedRef<
 
   function synchronizeMeasuredColumnSizing() {
     const currentElement = tableElement.value;
-    const root =
-      currentElement instanceof HTMLElement
-        ? currentElement
-        : currentElement instanceof Element
-          ? null
-          : currentElement?.$el;
-    const headerCells = root instanceof HTMLElement ? Array.from(root.querySelectorAll("thead th")) : [];
+    const root = currentElement instanceof Element ? currentElement : currentElement?.$el;
+    if (!(root instanceof HTMLElement)) return;
 
-    if (!headerCells.length) return;
+    const headerCells = Array.from(root.querySelectorAll("thead tr:last-child th"));
+    if (headerCells.length !== columns.value.length) return;
 
     const measuredSizes = columns.value.reduce<Record<string, number>>((sizes, column, index) => {
       const key = columnKey(column);
       const width = headerCells[index]?.getBoundingClientRect().width;
-
-      if (key && width && width > 0) sizes[key] = Math.round(width);
-
+      if (key && width && width > 0) sizes[key] = width;
       return sizes;
     }, {});
 
@@ -73,6 +121,17 @@ export function useResizableTable<T extends TableBaseData>(columns: ComputedRef<
 
   function setTableElement(element: ComponentPublicInstance | Element | null) {
     tableElement.value = element;
+  }
+
+  function observeTableSize() {
+    const currentElement = tableElement.value;
+    const root = currentElement instanceof Element ? currentElement : currentElement?.$el;
+    if (!(root instanceof HTMLElement)) return;
+    const scrollContainer = root.querySelector<HTMLElement>("[data-vean-table-scroll]");
+    if (!scrollContainer || typeof ResizeObserver === "undefined") return;
+    resizeObserver?.disconnect();
+    resizeObserver = new ResizeObserver(() => void nextTick(synchronizeMeasuredColumnSizing));
+    resizeObserver.observe(scrollContainer);
   }
 
   watch(
@@ -84,8 +143,13 @@ export function useResizableTable<T extends TableBaseData>(columns: ComputedRef<
     { immediate: true, flush: "post" },
   );
 
-  onMounted(() => {
-    void nextTick(synchronizeMeasuredColumnSizing);
+  onMounted(() => void nextTick(synchronizeMeasuredColumnSizing));
+
+  onMounted(() => void nextTick(observeTableSize));
+
+  onBeforeUnmount(() => {
+    if (sizingFrame !== undefined) cancelAnimationFrame(sizingFrame);
+    resizeObserver?.disconnect();
   });
 
   const tableWidth = computed(() =>
@@ -102,5 +166,5 @@ export function useResizableTable<T extends TableBaseData>(columns: ComputedRef<
     },
   }));
 
-  return { columnSizing, contentProps, setTableElement };
+  return { columnSizing, contentProps, setTableElement, updateColumnSizing };
 }

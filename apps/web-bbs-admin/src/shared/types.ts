@@ -5,27 +5,43 @@ export interface TokenPair {
   refresh_token_expires_at?: string;
   session_expires_at?: string;
 }
+export const LOGIN_REALM = {
+  BBS: "LOGIN_REALM_BBS",
+  BBS_ADMIN: "LOGIN_REALM_BBS_ADMIN",
+} as const;
+export type LoginRealm = (typeof LOGIN_REALM)[keyof typeof LOGIN_REALM];
+
 export interface Role {
   id: number;
+  realm: LoginRealm;
   name: string;
   description: string;
   enabled: boolean;
   permission_ids?: number[];
+  created_by?: AccountReference;
+  updated_by?: AccountReference;
 }
-export interface Permission {
+export interface AccountReference { id: number; name: string; nickname?: string }
+export interface PermissionBase {
   id: number;
-  code: string;
-  name: string;
+  realm: LoginRealm;
+  description?: string;
   type: "root_menu" | "menu" | "button";
   parent_id?: number;
-  route?: string;
+  route: string;
   icon?: string;
   sort: number;
   enabled: boolean;
   api_ids?: number[];
+  created_by?: AccountReference;
+  updated_by?: AccountReference;
+}
+export interface Permission extends PermissionBase {
+  children?: Permission[];
 }
 export interface Api {
   id: number;
+  realm: LoginRealm;
   operation_code: string;
   name: string;
   authorization_required: boolean;
@@ -35,12 +51,16 @@ export interface Account {
   id: number;
   name: string;
   nickname?: string;
+  email?: string;
+  phone?: string;
+  avatar_asset_id?: number;
   status: "ACCOUNT_STATUS_NORMAL" | "ACCOUNT_STATUS_BANNED" | "ACCOUNT_STATUS_CANCELLED" | "ACCOUNT_STATUS_UNSPECIFIED";
   created_at?: string;
 }
+export interface AccountRole { role: Role; granted_by?: AccountReference; expires_at?: string; created_at?: string; updated_at?: string }
 export interface Principal {
   roles: Pick<Role, "id" | "name">[];
-  permissions: Pick<Permission, "id" | "code" | "name" | "type" | "parent_id" | "route" | "icon" | "sort">[];
+  permissions: Pick<Permission, "id" | "type" | "parent_id" | "route" | "icon" | "sort">[];
 }
 export interface PageResult<T> {
   rows: T[];

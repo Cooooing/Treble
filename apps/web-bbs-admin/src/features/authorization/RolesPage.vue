@@ -1,34 +1,51 @@
 <script setup lang="ts">
 import { computed, h, ref, watch } from "vue";
-import { SButton, SCard, SCheckbox, SDialog, SInput, STable, STag, toast, type TableColumn } from "@vean/ui";
+import { Icon } from "@iconify/vue";
+import { SButton, SCard, SCheckbox, SDialog, SInput, SSelect, STable, STabs, STag, toast, type TableColumn } from "@vean/ui";
 import { useI18n } from "vue-i18n";
 import DirectoryPagination from "@/components/DirectoryPagination.vue";
+import { directoryTableText } from "@/components/directory-table-text";
+import { adminPermissionTitle } from "@/router/admin-pages";
 import { useResizableTable } from "@/composables/useResizableTable";
 import { adminApi } from "@/services/admin-api";
-import type { Permission, Role } from "@/shared/types";
+import { LOGIN_REALM, type LoginRealm, type Permission, type Role } from "@/shared/types";
 import { useAuthStore } from "@/stores/auth";
 import { usePreferencesStore } from "@/stores/preferences";
+import {
+  flattenPermissionTree,
+  permissionCheckState,
+  permissionTreeMatches,
+  togglePermissionSubtree,
+} from "./permission-tree";
 
-type RoleForm = Pick<Role, "id" | "name" | "description" | "enabled">;
+defineOptions({ name: "RolesPage" });
 
-const { t } = useI18n();
+type RoleForm = Pick<Role, "id" | "realm" | "name" | "description" | "enabled">;
+
+const { t, locale } = useI18n();
 const preferences = usePreferencesStore();
 const auth = useAuthStore();
 const rows = ref<Role[]>([]);
 const permissions = ref<Permission[]>([]);
+const collapsedPermissionIDs = ref(new Set<number>());
 const loading = ref(false);
-const keyword = ref("");
-const applied = ref("");
+const allStatus = "__all__";
+const filters = ref({ realm: LOGIN_REALM.BBS_ADMIN as LoginRealm, name: "", enabled: allStatus });
+const applied = ref({ ...filters.value });
+const permissionRealm = ref<LoginRealm>();
 const page = ref(1);
 const total = ref(0);
+const selectedRoleIDs = ref<number[]>([]);
 const selected = ref<number[]>([]);
-const binding = ref<Role>();
-const bindingOpen = ref(false);
-const bindingSaving = ref(false);
 const editorOpen = ref(false);
 const editorSaving = ref(false);
 const editingRole = ref<Role>();
 const roleForm = ref<RoleForm>(newRoleForm());
+const editorTab = ref<"details" | "permissions">("details");
+const originalPermissionIDs = ref<number[]>([]);
+const permissionSearch = ref("");
+const permissionStatusFilter = ref<"all" | "enabled" | "disabled">("all");
+const permissionBindingFilter = ref<"all" | "selected" | "unselected">("all");
 const deleteOpen = ref(false);
 const deletingRole = ref<Role>();
 const deleting = ref(false);
@@ -38,21 +55,104 @@ const rootRoleName = computed(() => auth.businessConfiguration?.authorization.ro
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)));
 const rangeStart = computed(() => (total.value ? (page.value - 1) * pageSize.value + 1 : 0));
 const rangeEnd = computed(() => Math.min(total.value, page.value * pageSize.value));
-const permissionOptions = computed(() =>
-  permissions.value.map((permission) => ({
-    label: `${permission.name} (${permission.code})`,
+const selectableRoles = computed(() => rows.value.filter((role) => !isRootRole(role)));
+const selectedRoleIDSet = computed(() => new Set(selectedRoleIDs.value));
+const pageSelectionState = computed<boolean | "indeterminate">(() => {
+  const selectedCount = selectableRoles.value.filter((role) => selectedRoleIDSet.value.has(role.id)).length;
+  if (selectedCount === 0) return false;
+  return selectedCount === selectableRoles.value.length ? true : "indeterminate";
+});
+const selectedRoleCount = computed(() => selectedRoleIDs.value.length);
+const realmOptions = computed(() => [
+  { label: t("directory.realms.bbs"), value: LOGIN_REALM.BBS },
+  { label: t("directory.realms.bbsAdmin"), value: LOGIN_REALM.BBS_ADMIN },
+]);
+const statusOptions = computed(() => [
+  { label: t("common.allStatus"), value: allStatus },
+  { label: t("common.enabled"), value: "true" },
+  { label: t("common.disabled"), value: "false" },
+]);
+const permissionOptions = computed(() => {
+  const query = permissionSearch.value.trim().toLocaleLowerCase();
+  const selectedPermissionIDs = new Set(selected.value);
+  const hasFilters =
+    Boolean(query) || permissionStatusFilter.value !== "all" || permissionBindingFilter.value !== "all";
+  const matches = (permission: Permission) => {
+    const isSelected = permissionCheckState(permissions.value, permission.id, selectedPermissionIDs) !== false;
+    const matchesSearch = !query || `${adminPermissionTitle(permission.route)} ${permission.route}`.toLocaleLowerCase().includes(query);
+    const matchesStatus =
+      permissionStatusFilter.value === "all" ||
+      (permissionStatusFilter.value === "enabled" ? permission.enabled : !permission.enabled);
+    const matchesBinding =
+      permissionBindingFilter.value === "all" ||
+      (permissionBindingFilter.value === "selected" ? isSelected : !isSelected);
+    return matchesSearch && matchesStatus && matchesBinding;
+  };
+  const treeRows = hasFilters
+    ? permissionTreeMatches(permissions.value, matches, collapsedPermissionIDs.value)
+    : flattenPermissionTree(permissions.value, collapsedPermissionIDs.value);
+  return treeRows.map(({ permission, depth, hasChildren, expanded }) => ({
+    ...permission,
+    name: adminPermissionTitle(permission.route),
+    depth,
+    hasChildren,
+    expanded,
+    matches: matches(permission),
+    selected: permissionCheckState(permissions.value, permission.id, selectedPermissionIDs),
     value: permission.id,
-    disabled: !permission.enabled,
-  })),
+    disabled: !permission.enabled && permissionCheckState(permissions.value, permission.id, selectedPermissionIDs) === false,
+  }));
+});
+const permissionTypeLabels = computed(() => ({
+  root_menu: t("directory.permissions.rootMenu"),
+  menu: t("directory.permissions.menu"),
+  button: t("directory.permissions.button"),
+}));
+const permissionStatusOptions = computed(() => [
+  { label: t("directory.bindings.allStatuses"), value: "all" },
+  { label: t("common.enabled"), value: "enabled" },
+  { label: t("common.disabled"), value: "disabled" },
+]);
+const permissionBindingOptions = computed(() => [
+  { label: t("directory.bindings.allBindings"), value: "all" },
+  { label: t("directory.bindings.selectedOnly"), value: "selected" },
+  { label: t("directory.bindings.unselectedOnly"), value: "unselected" },
+]);
+const visibleSelectablePermissionIDs = computed(() =>
+  permissionOptions.value.filter((permission) => permission.matches && permission.enabled).map((permission) => permission.id),
 );
+const visibleUnselectedPermissionCount = computed(
+  () => visibleSelectablePermissionIDs.value.filter((id) => !selected.value.includes(id)).length,
+);
+const editorTabs = computed(() => [
+  { value: "details", label: t("directory.roles.detailsTab") },
+  { value: "permissions", label: `${t("directory.roles.permissionsTab")} (${selected.value.length})` },
+]);
 const columns = computed<TableColumn<Role>[]>(() => [
+  {
+    id: "selection",
+    type: "selection",
+    size: 48,
+    minSize: 48,
+    maxSize: 48,
+    fixed: "start",
+    resizable: false,
+  },
+  {
+    accessorKey: "realm",
+    header: t("directory.realms.label"),
+    size: 180,
+    minSize: 150,
+    resizable: true,
+    cell: ({ row }) => directoryTableText(t(row.original.realm === LOGIN_REALM.BBS ? "directory.realms.bbs" : "directory.realms.bbsAdmin")),
+  },
   {
     accessorKey: "name",
     header: t("directory.roles.name"),
     size: 260,
     minSize: 180,
     resizable: true,
-    cell: ({ row }) => h("span", { class: "font-600" }, row.original.name),
+    cell: ({ row }) => directoryTableText(row.original.name, "font-600"),
   },
   {
     accessorKey: "description",
@@ -60,7 +160,7 @@ const columns = computed<TableColumn<Role>[]>(() => [
     size: 480,
     minSize: 220,
     resizable: true,
-    cell: ({ row }) => row.original.description || "-",
+    cell: ({ row }) => directoryTableText(row.original.description),
   },
   {
     accessorKey: "enabled",
@@ -79,30 +179,27 @@ const columns = computed<TableColumn<Role>[]>(() => [
     id: "actions",
     accessorFn: (row) => row.id,
     header: t("common.actions"),
-    size: 248,
-    minSize: 248,
+    size: 176,
+    minSize: 176,
     fixed: "end",
     resizable: false,
     cell: ({ row }) =>
       isRootRole(row.original)
         ? undefined
-        : h("div", { class: "flex items-center justify-end gap-2" }, [
+        : h("div", { class: "flex items-center justify-start gap-2" }, [
             h(SButton, { size: "sm", variant: "outline", onClick: () => editRole(row.original) }, () => t("common.edit")),
             h(
               SButton,
               { size: "sm", variant: "outline", color: "destructive", onClick: () => confirmDelete(row.original) },
               () => t("common.delete"),
             ),
-            h(SButton, { size: "sm", variant: "outline", onClick: () => bind(row.original) }, () =>
-              t("directory.roles.bindPermission"),
-            ),
           ]),
   },
 ]);
-const { columnSizing, contentProps, setTableElement } = useResizableTable(columns);
+const { columnSizing, contentProps, setTableElement, updateColumnSizing } = useResizableTable(columns);
 
 function newRoleForm(): RoleForm {
-  return { id: 0, name: "", description: "", enabled: true };
+  return { id: 0, realm: applied.value.realm, name: "", description: "", enabled: true };
 }
 
 function isRootRole(role: Role) {
@@ -112,13 +209,24 @@ function isRootRole(role: Role) {
 async function load() {
   loading.value = true;
   try {
-    const [rolePage, permissionPage] = await Promise.all([
-      adminApi.roles({ keyword: applied.value, page: page.value, size: pageSize.value }),
-      permissions.value.length ? Promise.resolve(undefined) : adminApi.permissions({ page: 1, size: 1000 }),
+    const [rolePage, permissionTree] = await Promise.all([
+      adminApi.roles({
+        realm: applied.value.realm,
+        name: applied.value.name,
+        enabled: applied.value.enabled === allStatus ? undefined : applied.value.enabled === "true",
+        page: page.value,
+        size: pageSize.value,
+      }),
+      permissionRealm.value === applied.value.realm
+        ? Promise.resolve(undefined)
+        : adminApi.permissionTree(applied.value.realm),
     ]);
     rows.value = rolePage.rows;
     total.value = rolePage.page.total;
-    if (permissionPage) permissions.value = permissionPage.rows;
+    if (permissionTree) {
+      permissions.value = permissionTree;
+      permissionRealm.value = applied.value.realm;
+    }
   } catch (error) {
     toast.error(error instanceof Error ? error.message : "加载角色目录失败。");
   } finally {
@@ -127,38 +235,58 @@ async function load() {
 }
 
 function search() {
-  applied.value = keyword.value;
+  selectedRoleIDs.value = [];
+  applied.value = { ...filters.value };
   if (page.value === 1) void load();
   else page.value = 1;
 }
 
 function reset() {
-  keyword.value = "";
+  filters.value = { realm: LOGIN_REALM.BBS_ADMIN, name: "", enabled: allStatus };
   search();
 }
 
 function createRole() {
   editingRole.value = undefined;
   roleForm.value = newRoleForm();
+  selected.value = [];
+  originalPermissionIDs.value = [];
+  editorTab.value = "details";
   editorOpen.value = true;
 }
 
 function editRole(role: Role) {
   editingRole.value = role;
-  roleForm.value = { id: role.id, name: role.name, description: role.description, enabled: role.enabled };
+  roleForm.value = { id: role.id, realm: role.realm, name: role.name, description: role.description, enabled: role.enabled };
+  selected.value = [...(role.permission_ids || [])];
+  originalPermissionIDs.value = [...selected.value];
+  editorTab.value = "details";
   editorOpen.value = true;
 }
 
 async function saveRole() {
   const name = roleForm.value.name.trim();
   if (!name) {
+    editorTab.value = "details";
     toast.error("请输入角色名称。");
     return;
   }
 
   editorSaving.value = true;
   try {
-    await adminApi.upsertRole({ ...roleForm.value, name, description: roleForm.value.description.trim() });
+    const saved = await adminApi.upsertRole({ ...roleForm.value, name, description: roleForm.value.description.trim() });
+    const original = new Set(originalPermissionIDs.value);
+    const permissionsChanged =
+      selected.value.length !== original.size || selected.value.some((permissionID) => !original.has(permissionID));
+    if (permissionsChanged) {
+      try {
+        await adminApi.setRolePermissions(saved.id, selected.value, saved.realm);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        toast.error(`${t("directory.roles.detailsSavedPermissionFailed")}${message ? ` ${message}` : ""}`);
+        return;
+      }
+    }
     editorOpen.value = false;
     toast.success(t("directory.roles.saveSuccess"));
     await load();
@@ -179,8 +307,9 @@ async function deleteRole() {
 
   deleting.value = true;
   try {
-    await adminApi.deleteRole(deletingRole.value.id);
+    await adminApi.deleteRole(deletingRole.value.id, deletingRole.value.realm);
     deleteOpen.value = false;
+    clearRoleSelection();
     toast.success(t("directory.roles.deleteSuccess"));
     if (rows.value.length === 1 && page.value > 1) page.value -= 1;
     else await load();
@@ -191,33 +320,62 @@ async function deleteRole() {
   }
 }
 
-function bind(role: Role) {
-  binding.value = role;
-  selected.value = role.permission_ids || [];
-  bindingOpen.value = true;
-}
-
 function togglePermission(permissionID: number, checked: boolean) {
-  selected.value = checked ? [...selected.value, permissionID] : selected.value.filter((id) => id !== permissionID);
+  selected.value = togglePermissionSubtree(
+    permissions.value,
+    selected.value,
+    permissionID,
+    checked,
+    (permission) => permission.enabled,
+  );
 }
 
-async function savePermissions() {
-  if (!binding.value) return;
+function toggleRoleSelection(role: Role, checked: boolean) {
+  if (isRootRole(role)) return;
+  const next = new Set(selectedRoleIDs.value);
+  if (checked) next.add(role.id);
+  else next.delete(role.id);
+  selectedRoleIDs.value = [...next];
+}
 
-  bindingSaving.value = true;
-  try {
-    await adminApi.setRolePermissions(binding.value.id, selected.value);
-    binding.value.permission_ids = [...selected.value];
-    bindingOpen.value = false;
-    toast.success("角色权限已保存。");
-  } catch (error) {
-    toast.error(error instanceof Error ? error.message : "保存失败。");
-  } finally {
-    bindingSaving.value = false;
+function togglePageSelection(checked: boolean) {
+  const next = new Set(selectedRoleIDs.value);
+  for (const role of selectableRoles.value) {
+    if (checked) next.add(role.id);
+    else next.delete(role.id);
   }
+  selectedRoleIDs.value = [...next];
+}
+
+function clearRoleSelection() {
+  selectedRoleIDs.value = [];
+}
+
+function selectVisiblePermissions() {
+  selected.value = [...new Set([...selected.value, ...visibleSelectablePermissionIDs.value])];
+}
+
+function clearPermissionSelection() {
+  selected.value = [];
+}
+
+function togglePermissionTree(permissionID: number) {
+  const collapsed = new Set(collapsedPermissionIDs.value);
+  if (collapsed.has(permissionID)) collapsed.delete(permissionID);
+  else collapsed.add(permissionID);
+  collapsedPermissionIDs.value = collapsed;
+}
+
+function resetPermissionBrowser() {
+  permissionSearch.value = "";
+  permissionStatusFilter.value = "all";
+  permissionBindingFilter.value = "all";
 }
 
 watch([page, pageSize], () => void load(), { immediate: true });
+watch(editorOpen, (open) => {
+  if (open) resetPermissionBrowser();
+});
 </script>
 
 <template>
@@ -225,8 +383,16 @@ watch([page, pageSize], () => void load(), { immediate: true });
     <SCard class="directory-filter-card" :ui="{ content: 'overflow-visible p-5' }">
       <form class="directory-filter-form" @submit.prevent="search">
         <label>
-          {{ t("common.keyword") }}
-          <SInput v-model="keyword" :placeholder="t('directory.roles.keywordPlaceholder')" />
+          {{ t("directory.realms.label") }}
+          <SSelect v-model="filters.realm" :items="realmOptions" />
+        </label>
+        <label>
+          {{ t("directory.roles.name") }}
+          <SInput v-model="filters.name" :placeholder="t('directory.roles.name')" />
+        </label>
+        <label>
+          {{ t("common.status") }}
+          <SSelect :key="locale" v-model="filters.enabled" :items="statusOptions" />
         </label>
         <div class="directory-filter-actions">
           <SButton type="button" variant="outline" @click="reset">{{ t("common.reset") }}</SButton>
@@ -237,11 +403,19 @@ watch([page, pageSize], () => void load(), { immediate: true });
     <SCard class="directory-result-card" :ui="{ content: 'directory-result-content p-0' }">
       <div class="directory-table-toolbar">
         <h2>{{ t("directory.roles.listTitle") }}</h2>
-        <SButton size="sm" @click="createRole">{{ t("directory.roles.create") }}</SButton>
+        <div class="flex items-center gap-3">
+          <span v-if="selectedRoleCount" class="text-sm text-muted-foreground">
+            {{ t("directory.roles.selectedCount", { count: selectedRoleCount }) }}
+          </span>
+          <SButton v-if="selectedRoleCount" size="sm" variant="outline" @click="clearRoleSelection">
+            {{ t("common.clearSelection") }}
+          </SButton>
+          <SButton size="sm" @click="createRole">{{ t("directory.roles.create") }}</SButton>
+        </div>
       </div>
       <STable
         :ref="setTableElement"
-        v-model:column-sizing="columnSizing"
+        :column-sizing="columnSizing"
         :content-props="contentProps"
         :data="rows"
         :columns="columns"
@@ -252,7 +426,25 @@ watch([page, pageSize], () => void load(), { immediate: true });
         :bordered="false"
         :rounded="false"
         height="100%"
-      />
+        @update:column-sizing="updateColumnSizing"
+      >
+        <template #header-selection>
+          <SCheckbox
+            :model-value="pageSelectionState"
+            :disabled="selectableRoles.length === 0"
+            :control-props="{ 'aria-label': t('directory.roles.selectPage') }"
+            @update:model-value="togglePageSelection($event === true)"
+          />
+        </template>
+        <template #selection="{ row }">
+          <SCheckbox
+            :model-value="selectedRoleIDSet.has(row.id)"
+            :disabled="isRootRole(row)"
+            :control-props="{ 'aria-label': t('directory.roles.selectRole', { name: row.name }) }"
+            @update:model-value="toggleRoleSelection(row, $event === true)"
+          />
+        </template>
+      </STable>
       <DirectoryPagination
         v-model:page="page"
         :total="total"
@@ -264,42 +456,111 @@ watch([page, pageSize], () => void load(), { immediate: true });
       />
     </SCard>
 
-    <SDialog v-model:open="editorOpen" :title="editingRole ? t('directory.roles.edit') : t('directory.roles.create')">
-      <form class="grid gap-4" @submit.prevent="saveRole">
-        <label class="grid gap-2 text-sm">
-          <span>{{ t("directory.roles.name") }}</span>
-          <SInput v-model="roleForm.name" :disabled="Boolean(editingRole)" />
-        </label>
-        <label class="grid gap-2 text-sm">
-          <span>{{ t("directory.roles.descriptionLabel") }}</span>
-          <SInput v-model="roleForm.description" />
-        </label>
-        <label class="flex min-h-10 items-center gap-3 text-sm">
-          <SCheckbox v-model="roleForm.enabled" />
-          {{ t("common.enabled") }}
-        </label>
+    <SDialog
+      v-model:open="editorOpen"
+      :title="editingRole ? t('directory.roles.edit') : t('directory.roles.create')"
+      size="xl"
+      :ui="{
+        popup: 'flex h-[min(760px,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-[960px] flex-col',
+        content: 'flex min-h-0 flex-1 flex-col overflow-hidden p-5 sm:p-6',
+        footer: 'shrink-0',
+      }"
+    >
+      <STabs v-model="editorTab" :items="editorTabs" size="sm" :enable-indicator="false" :aria-label="t('directory.roles.listTitle')" />
+      <form class="flex min-h-0 flex-1 flex-col overflow-hidden" @submit.prevent="saveRole">
+        <section v-show="editorTab === 'details'" class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto py-4">
+          <label class="grid gap-2 text-sm">
+            <span>{{ t("directory.roles.name") }}</span>
+            <SInput v-model="roleForm.name" :disabled="Boolean(editingRole)" />
+          </label>
+          <label class="grid gap-2 text-sm">
+            <span>{{ t("directory.roles.descriptionLabel") }}</span>
+            <SInput v-model="roleForm.description" />
+          </label>
+          <label class="flex min-h-10 items-center gap-3 text-sm">
+            <SCheckbox v-model="roleForm.enabled" />
+            {{ t("common.enabled") }}
+          </label>
+        </section>
+        <section v-show="editorTab === 'permissions'" class="grid min-h-0 flex-1 grid-rows-[auto_auto_minmax(0,1fr)] gap-3 py-4">
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <label class="grid gap-1 text-sm">
+              <span>{{ t("directory.bindings.searchPermissions") }}</span>
+              <SInput v-model="permissionSearch" :placeholder="t('directory.bindings.searchPermissionsPlaceholder')" />
+            </label>
+            <label class="grid gap-1 text-sm">
+              <span>{{ t("directory.bindings.resourceStatus") }}</span>
+              <SSelect :key="`${locale}-permission-status`" v-model="permissionStatusFilter" :items="permissionStatusOptions" />
+            </label>
+            <label class="grid gap-1 text-sm">
+              <span>{{ t("directory.bindings.bindingStatus") }}</span>
+              <SSelect :key="`${locale}-permission-binding`" v-model="permissionBindingFilter" :items="permissionBindingOptions" />
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-sm text-muted-foreground">
+              {{ t("directory.bindings.selectedCount", { count: selected.length }) }}
+            </span>
+            <div class="flex flex-wrap gap-2">
+              <SButton
+                type="button"
+                size="sm"
+                variant="outline"
+                :disabled="!visibleUnselectedPermissionCount"
+                @click="selectVisiblePermissions"
+              >
+                {{ t("directory.bindings.selectVisible") }}
+              </SButton>
+              <SButton type="button" size="sm" variant="outline" :disabled="!selected.length" @click="clearPermissionSelection">
+                {{ t("directory.bindings.clearSelection") }}
+              </SButton>
+            </div>
+          </div>
+          <div class="min-h-0 overflow-y-auto border-y">
+            <p v-if="!permissionOptions.length" class="py-8 text-center text-sm text-muted-foreground">
+              {{ permissions.length ? t("directory.bindings.noMatchingPermissions") : t("directory.roles.noPermissions") }}
+            </p>
+            <template v-else>
+              <div
+                v-for="option in permissionOptions"
+                :key="option.id"
+                class="grid min-h-14 grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-3 border-b px-2 last:border-b-0"
+              >
+                <SButton
+                  v-if="option.hasChildren"
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  class="h-7 w-7 p-0"
+                  :aria-label="option.expanded ? t('common.collapse') : t('common.expand')"
+                  @click="togglePermissionTree(option.id)"
+                >
+                  <Icon :icon="option.expanded ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
+                </SButton>
+                <span v-else class="inline-block h-7 w-7" />
+                <SCheckbox
+                  :model-value="option.selected"
+                  :disabled="option.disabled"
+                  @update:model-value="togglePermission(option.value, $event === true)"
+                />
+                <span class="min-w-0" :style="{ paddingInlineStart: `${option.depth * 20}px` }">
+                  <span class="block truncate text-sm font-500">{{ option.name }}</span>
+                  <code class="block truncate text-xs text-muted-foreground">{{ option.route }}</code>
+                </span>
+                <span class="flex flex-wrap justify-end gap-1">
+                  <STag :color="option.enabled ? 'success' : 'secondary'" variant="soft">
+                    {{ option.enabled ? t("common.enabled") : t("common.disabled") }}
+                  </STag>
+                  <STag color="secondary" variant="soft">{{ permissionTypeLabels[option.type] }}</STag>
+                </span>
+              </div>
+            </template>
+          </div>
+        </section>
       </form>
       <template #footer>
         <SButton variant="outline" :disabled="editorSaving" @click="editorOpen = false">{{ t("common.cancel") }}</SButton>
         <SButton :loading="editorSaving" @click="saveRole">{{ t("common.save") }}</SButton>
-      </template>
-    </SDialog>
-
-    <SDialog v-model:open="bindingOpen" :title="`${t('directory.roles.bindPermission')}：${binding?.name || ''}`">
-      <p class="mb-4 text-sm text-muted-foreground">选择该角色拥有的菜单和按钮权限。</p>
-      <div class="max-h-80 overflow-auto rounded-md border p-2">
-        <label v-for="option in permissionOptions" :key="option.value" class="flex min-h-10 items-center gap-3 rounded px-2 hover:bg-muted">
-          <SCheckbox
-            :model-value="selected.includes(option.value)"
-            :disabled="option.disabled"
-            @update:model-value="togglePermission(option.value, Boolean($event))"
-          />
-          {{ option.label }}
-        </label>
-      </div>
-      <template #footer>
-        <SButton variant="outline" :disabled="bindingSaving" @click="bindingOpen = false">{{ t("common.cancel") }}</SButton>
-        <SButton :loading="bindingSaving" @click="savePermissions">{{ t("common.save") }}</SButton>
       </template>
     </SDialog>
 

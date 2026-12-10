@@ -1,7 +1,7 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { $t, i18n } from "@/locales";
-import { adminPageByPath, adminPages } from "@/router/admin-pages";
+import { adminPageByPath, adminPages, adminPermissionTitle } from "@/router/admin-pages";
 import type { Principal } from "@/shared/types";
 import { useAuthStore } from "./auth";
 
@@ -19,7 +19,6 @@ export interface NavigationItem {
 export interface NavigationNode {
   id: number;
   key: string;
-  code: string;
   title: string;
   icon: string;
   type: "root_menu" | "menu";
@@ -49,9 +48,8 @@ function buildMenuTree(permissions: PrincipalPermission[]): NavigationNode[] {
     const page = permission.route ? adminPageByPath.get(permission.route) : undefined;
     nodes.set(permission.id, {
       id: permission.id,
-      key: `permission:${permission.id}`,
-      code: permission.code,
-      title: permission.name,
+      key: `permission:${permission.route}`,
+      title: adminPermissionTitle(permission.route),
       icon: permission.icon || page?.icon || "lucide:folder",
       type: permission.type,
       path: page?.path,
@@ -76,31 +74,6 @@ function buildMenuTree(permissions: PrincipalPermission[]): NavigationNode[] {
   return roots;
 }
 
-function fallbackRootMenu(): NavigationNode[] {
-  return [
-    {
-      id: -1,
-      key: "fallback:authorization",
-      code: "authorization",
-      title: $t("navigation.authorization"),
-      icon: "lucide:shield-keyhole",
-      type: "root_menu",
-      sort: 0,
-      children: adminPages.slice(1).map((page, index) => ({
-        id: -(index + 2),
-        key: `fallback:${page.name}`,
-        code: page.name,
-        title: $t(page.titleKey),
-        icon: page.icon,
-        type: "menu" as const,
-        path: page.path,
-        sort: index,
-        children: [],
-      })),
-    },
-  ];
-}
-
 function flattenRoutes(nodes: NavigationNode[]): NavigationItem[] {
   const result: NavigationItem[] = [];
   const visit = (entries: NavigationNode[]) =>
@@ -108,7 +81,7 @@ function flattenRoutes(nodes: NavigationNode[]): NavigationItem[] {
       if (entry.path)
         result.push({
           path: entry.path,
-          name: adminPageByPath.get(entry.path)?.name || entry.code,
+          name: adminPageByPath.get(entry.path)?.name || entry.path,
           title: entry.title,
           icon: entry.icon,
         });
@@ -161,7 +134,6 @@ export const useNavigationStore = defineStore("navigation", () => {
   const homeNode = computed<NavigationNode>(() => ({
     id: -100,
     key: "home",
-    code: "home",
     title: $t("navigation.home"),
     icon: "lucide:monitor",
     type: "root_menu",
@@ -174,15 +146,11 @@ export const useNavigationStore = defineStore("navigation", () => {
     void i18n.global.locale.value;
 
     const permissions = auth.principal?.permissions || [];
-    const hasRootRole = auth.principal?.roles.some(
-      (role) => role.name === auth.businessConfiguration?.authorization.root_role_name,
-    );
-    const permissionTree = !permissions.length && hasRootRole ? fallbackRootMenu() : buildMenuTree(permissions);
-    return [homeNode.value, ...permissionTree];
+    return [homeNode.value, ...buildMenuTree(permissions)];
   });
   const homeItem = computed<NavigationItem>(() => ({
     path: homeNode.value.path!,
-    name: homeNode.value.code,
+    name: "home",
     title: homeNode.value.title,
     icon: homeNode.value.icon,
   }));

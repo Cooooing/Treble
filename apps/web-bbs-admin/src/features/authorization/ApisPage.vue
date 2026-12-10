@@ -1,22 +1,29 @@
 <script setup lang="ts">
 import { computed, h, ref, watch } from "vue";
-import { SButton, SCard, SInput, SSelect, STable, STag, toast, type TableColumn } from "@vean/ui";
+import { SButton, SCard, SCheckbox, SDialog, SInput, SSelect, STable, STag, toast, type TableColumn } from "@vean/ui";
 import { useI18n } from "vue-i18n";
 import DirectoryPagination from "@/components/DirectoryPagination.vue";
+import { directoryTableText } from "@/components/directory-table-text";
 import { useResizableTable } from "@/composables/useResizableTable";
 import { adminApi } from "@/services/admin-api";
 import type { Api } from "@/shared/types";
 import { usePreferencesStore } from "@/stores/preferences";
+
+defineOptions({ name: "ApisPage" });
 
 const allFilter = "__all__";
 const { t, locale } = useI18n();
 const preferences = usePreferencesStore();
 const rows = ref<Api[]>([]);
 const loading = ref(false);
-const filters = ref({ keyword: "", authorization: allFilter, active: allFilter });
+const filters = ref({ name: "", authorization: allFilter, active: allFilter });
 const applied = ref({ ...filters.value });
 const page = ref(1);
 const total = ref(0);
+const selectedIDs = ref(new Set<number>());
+const deleteOpen = ref(false);
+const deletingIDs = ref<number[]>([]);
+const deleting = ref(false);
 
 const required = computed(() => [
   { label: t("common.all"), value: allFilter },
@@ -32,14 +39,30 @@ const pageSize = computed(() => preferences.settings.pageSize);
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)));
 const rangeStart = computed(() => (total.value ? (page.value - 1) * pageSize.value + 1 : 0));
 const rangeEnd = computed(() => Math.min(total.value, page.value * pageSize.value));
+const deletableRows = computed(() => rows.value.filter((row) => !row.active));
+const selectedCount = computed(() => selectedIDs.value.size);
+const pageSelectionState = computed<boolean | "indeterminate">(() => {
+  const selected = deletableRows.value.filter((row) => selectedIDs.value.has(row.id)).length;
+  if (selected === 0) return false;
+  return selected === deletableRows.value.length ? true : "indeterminate";
+});
 const columns = computed<TableColumn<Api>[]>(() => [
+  {
+    id: "selection",
+    type: "selection",
+    size: 48,
+    minSize: 48,
+    maxSize: 48,
+    fixed: "start",
+    resizable: false,
+  },
   {
     accessorKey: "name",
     header: t("directory.apis.apiDescription"),
     size: 300,
     minSize: 180,
     resizable: true,
-    cell: ({ row }) => h("span", { class: "font-600" }, row.original.name),
+    cell: ({ row }) => directoryTableText(row.original.name, "font-600"),
   },
   {
     accessorKey: "operation_code",
@@ -47,6 +70,7 @@ const columns = computed<TableColumn<Api>[]>(() => [
     size: 460,
     minSize: 240,
     resizable: true,
+    cell: ({ row }) => directoryTableText(row.original.operation_code),
   },
   {
     accessorKey: "authorization_required",
@@ -69,8 +93,7 @@ const columns = computed<TableColumn<Api>[]>(() => [
     header: t("common.status"),
     size: 140,
     minSize: 120,
-    fixed: "end",
-    resizable: false,
+    resizable: true,
     cell: ({ row }) =>
       h(
         STag,
@@ -81,8 +104,27 @@ const columns = computed<TableColumn<Api>[]>(() => [
         () => (row.original.active ? t("common.enabled") : t("common.disabled")),
       ),
   },
+  {
+    id: "actions",
+    accessorFn: (row) => row.id,
+    header: t("common.actions"),
+    size: 110,
+    minSize: 110,
+    fixed: "end",
+    resizable: false,
+    cell: ({ row }) =>
+      h("div", { class: "flex items-center justify-start gap-2" }, [
+        row.original.active
+          ? h("span", { class: "text-muted-foreground" }, "-")
+          : h(
+              SButton,
+              { size: "sm", variant: "outline", color: "destructive", onClick: () => confirmDelete([row.original.id]) },
+              () => t("common.delete"),
+            ),
+      ]),
+  },
 ]);
-const { columnSizing, contentProps, setTableElement } = useResizableTable(columns);
+const { columnSizing, contentProps, setTableElement, updateColumnSizing } = useResizableTable(columns);
 
 async function load() {
   loading.value = true;
@@ -91,12 +133,15 @@ async function load() {
       active: applied.value.active === allFilter ? undefined : applied.value.active === "true",
       authorizationRequired:
         applied.value.authorization === allFilter ? undefined : applied.value.authorization === "true",
-      keyword: applied.value.keyword,
+      name: applied.value.name,
       page: page.value,
       size: pageSize.value,
     });
     rows.value = result.rows;
     total.value = result.page.total;
+    for (const row of rows.value) {
+      if (row.active) selectedIDs.value.delete(row.id);
+    }
   } catch (error) {
     toast.error(error instanceof Error ? error.message : "加载 API 目录失败。");
   } finally {
@@ -105,13 +150,56 @@ async function load() {
 }
 
 function search() {
+  selectedIDs.value.clear();
   applied.value = { ...filters.value };
   if (page.value === 1) void load();
   else page.value = 1;
 }
 
+function toggleSelection(row: Api, selected: boolean) {
+  if (row.active) return;
+  const next = new Set(selectedIDs.value);
+  if (selected) next.add(row.id);
+  else next.delete(row.id);
+  selectedIDs.value = next;
+}
+
+function togglePageSelection(selected: boolean) {
+  const next = new Set(selectedIDs.value);
+  for (const row of deletableRows.value) {
+    if (selected) next.add(row.id);
+    else next.delete(row.id);
+  }
+  selectedIDs.value = next;
+}
+
+function confirmDelete(ids: number[]) {
+  deletingIDs.value = ids;
+  deleteOpen.value = true;
+}
+
+async function deleteApis() {
+  if (deletingIDs.value.length === 0) return;
+  deleting.value = true;
+  try {
+    const ids = [...deletingIDs.value];
+    await adminApi.deleteApis(ids);
+    deleteOpen.value = false;
+    deletingIDs.value = [];
+    for (const id of ids) selectedIDs.value.delete(id);
+    toast.success(t("directory.apis.deleteSuccess"));
+    const remainingRows = rows.value.filter((row) => !ids.includes(row.id));
+    if (remainingRows.length === 0 && page.value > 1) page.value -= 1;
+    else await load();
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : t("directory.apis.deleteFailed"));
+  } finally {
+    deleting.value = false;
+  }
+}
+
 function reset() {
-  filters.value = { keyword: "", authorization: allFilter, active: allFilter };
+  filters.value = { name: "", authorization: allFilter, active: allFilter };
   search();
 }
 
@@ -123,8 +211,8 @@ watch([page, pageSize], () => void load(), { immediate: true });
     <SCard class="directory-filter-card" :ui="{ content: 'overflow-visible p-5' }">
       <form class="directory-filter-form" @submit.prevent="search">
         <label>
-          {{ t("common.keyword") }}
-          <SInput v-model="filters.keyword" :placeholder="t('directory.apis.keywordPlaceholder')" />
+          {{ t("directory.apis.apiDescription") }}
+          <SInput v-model="filters.name" :placeholder="t('directory.apis.keywordPlaceholder')" />
         </label>
         <label>
           {{ t("directory.apis.authorization") }}
@@ -143,10 +231,25 @@ watch([page, pageSize], () => void load(), { immediate: true });
     <SCard class="directory-result-card" :ui="{ content: 'directory-result-content p-0' }">
       <div class="directory-table-toolbar">
         <h2>{{ t("directory.apis.listTitle") }}</h2>
+        <div class="flex items-center gap-3">
+          <span v-if="selectedCount" class="text-sm text-muted-foreground">
+            {{ t("directory.apis.selectedCount", { count: selectedCount }) }}
+          </span>
+          <SButton
+            v-if="selectedCount"
+            size="sm"
+            variant="outline"
+            color="destructive"
+            :disabled="loading || deleting"
+            @click="confirmDelete([...selectedIDs])"
+          >
+            {{ t("directory.apis.deleteSelected") }}
+          </SButton>
+        </div>
       </div>
       <STable
         :ref="setTableElement"
-        v-model:column-sizing="columnSizing"
+        :column-sizing="columnSizing"
         :content-props="contentProps"
         :data="rows"
         :columns="columns"
@@ -157,7 +260,27 @@ watch([page, pageSize], () => void load(), { immediate: true });
         :bordered="false"
         :rounded="false"
         height="100%"
-      />
+        @update:column-sizing="updateColumnSizing"
+      >
+        <template #header-selection>
+          <SCheckbox
+            :model-value="pageSelectionState"
+            :disabled="deletableRows.length === 0"
+            :control-props="{ 'aria-label': t('directory.apis.selectPage') }"
+            class="directory-selection-checkbox"
+            @update:model-value="togglePageSelection($event === true)"
+          />
+        </template>
+        <template #selection="{ row }">
+          <SCheckbox
+            :model-value="selectedIDs.has(row.id)"
+            :disabled="row.active"
+            :control-props="{ 'aria-label': t('directory.apis.selectApi', { name: row.name }) }"
+            class="directory-selection-checkbox"
+            @update:model-value="toggleSelection(row, $event === true)"
+          />
+        </template>
+      </STable>
       <DirectoryPagination
         v-model:page="page"
         :total="total"
@@ -168,5 +291,14 @@ watch([page, pageSize], () => void load(), { immediate: true });
         @page-size-change="page = 1"
       />
     </SCard>
+    <SDialog v-model:open="deleteOpen" :title="t('common.confirmDelete')">
+      <p class="text-sm text-muted-foreground">
+        {{ t("directory.apis.deleteConfirm", { count: deletingIDs.length }) }}
+      </p>
+      <template #footer>
+        <SButton variant="outline" :disabled="deleting" @click="deleteOpen = false">{{ t("common.cancel") }}</SButton>
+        <SButton color="destructive" :loading="deleting" @click="deleteApis">{{ t("common.delete") }}</SButton>
+      </template>
+    </SDialog>
   </section>
 </template>
