@@ -3,6 +3,8 @@ import { Icon } from "@iconify/vue";
 import { computed } from "vue";
 import { useAuthStore } from "@/stores/auth";
 
+defineOptions({ name: "HomePage" });
+
 const auth = useAuthStore();
 const greetingName = computed(() => auth.principal?.roles[0]?.name || "管理员");
 const indicators = [

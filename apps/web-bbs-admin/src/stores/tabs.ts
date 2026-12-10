@@ -7,7 +7,6 @@ export interface TabItem {
   value: string;
   label: string;
   icon: string;
-  pinned: boolean;
 }
 
 export const useTabStore = defineStore("tabs", () => {
@@ -18,24 +17,27 @@ export const useTabStore = defineStore("tabs", () => {
   function setActive(path: string) {
     const page = available.value.find((item) => item.path === path);
     if (!page) return;
-    if (!items.value.some((item) => item.value === path))
-      items.value.push({ value: path, label: page.title, icon: page.icon, pinned: items.value.length === 0 });
+    if (!items.value.some((item) => item.value === path)) items.value.push({ value: path, label: page.title, icon: page.icon });
     active.value = path;
   }
   function close(path: string) {
     const index = items.value.findIndex((item) => item.value === path);
-    if (index < 0 || items.value[index].pinned) return undefined;
-    items.value.splice(index, 1);
+    if (index >= 0) items.value.splice(index, 1);
     if (path !== active.value) return undefined;
-    const fallback = items.value[Math.max(0, index - 1)]?.value || items.value[0]?.value;
-    active.value = fallback || "";
+    const fallback =
+      (index >= 0 ? items.value[Math.max(0, index - 1)] : items.value[items.value.length - 1])?.value ||
+      items.value[0]?.value ||
+      navigation.home;
+    active.value = fallback;
     return fallback;
   }
   function replace(nextItems: TabItem[]) {
     const knownPaths = new Set(available.value.map((item) => item.path));
-    const pinned = nextItems.find((item) => item.pinned && knownPaths.has(item.value));
-    const remaining = nextItems.filter((item) => item !== pinned && knownPaths.has(item.value));
-    items.value = pinned ? [pinned, ...remaining] : remaining;
+    const uniqueItems = new Map<string, TabItem>();
+    nextItems.forEach((item) => {
+      if (knownPaths.has(item.value) && !uniqueItems.has(item.value)) uniqueItems.set(item.value, item);
+    });
+    items.value = [...uniqueItems.values()];
   }
   watch(
     available,

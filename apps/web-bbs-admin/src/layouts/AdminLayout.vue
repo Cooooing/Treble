@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   dialog,
@@ -24,6 +24,7 @@ import { useTabStore, type TabItem } from "@/stores/tabs";
 import { usePreferencesStore } from "@/stores/preferences";
 import { adminApi } from "@/services/admin-api";
 import type { AppLocale } from "@/locales";
+import { adminPageByPath } from "@/router/admin-pages";
 
 const ThemeDrawer = defineAsyncComponent(() => import("@/components/ThemeDrawer.vue"));
 
@@ -36,7 +37,8 @@ const tabs = useTabStore();
 const preferences = usePreferencesStore();
 const { t } = useI18n();
 const avatarUrl = ref("");
-const refreshKey = ref(0);
+const pageRefreshVersions = ref<Record<string, number>>({});
+const refreshingPageNames = ref<string[]>([]);
 const watermarkColor = ref("rgba(0, 0, 0, 0.15)");
 let avatarObjectUrl = "";
 const localeItems = [
@@ -46,6 +48,11 @@ const localeItems = [
 
 const initial = computed(() => auth.principal?.roles[0]?.name.slice(0, 1).toUpperCase() || "A");
 const shellItems = computed(() => navigation.menuTree.map(toShellItem));
+const cachedPageNames = computed(() =>
+  tabs.items
+    .map((item) => adminPageByPath.get(item.value)?.componentName)
+    .filter((name): name is string => Boolean(name)),
+);
 const layoutProps = {
   headerHeight: 56,
   tabVisible: true,
@@ -124,17 +131,38 @@ async function loadAvatar() {
 }
 
 function onTabChange(path: string) {
-  if (path !== route.path) void router.push(path);
+  if (path && path !== route.path) void router.push(path);
 }
 function closeTab(path: string) {
   const fallback = tabs.close(path);
-  if (fallback && fallback !== route.path) void router.push(fallback);
+  if (!fallback) return;
+  void nextTick(async () => {
+    if (fallback !== route.path) await router.push(fallback);
+    else {
+      const pageName = adminPageByPath.get(fallback)?.name;
+      if (pageName) {
+        pageRefreshVersions.value = {
+          ...pageRefreshVersions.value,
+          [pageName]: (pageRefreshVersions.value[pageName] || 0) + 1,
+        };
+      }
+      tabs.setActive(fallback);
+    }
+  });
 }
 function reorderTabs(items: TabItem[]) {
   tabs.replace(items);
 }
 function refreshContent() {
-  refreshKey.value += 1;
+  const page = adminPageByPath.get(route.path);
+  if (!page) return;
+  refreshingPageNames.value = [page.componentName];
+  void nextTick(() => {
+    pageRefreshVersions.value = {
+      ...pageRefreshVersions.value,
+      [page.name]: (pageRefreshVersions.value[page.name] || 0) + 1,
+    };
+  });
 }
 function requestLogout() {
   dialog.warning(t("app.logoutConfirm"), {
@@ -240,8 +268,13 @@ function syncWatermarkColor() {
     <main class="console-main">
       <div class="console-page-host">
         <RouterView v-slot="{ Component, route: activeRoute }">
-          <Transition name="console-page-fade" mode="out-in">
-            <component :is="Component" :key="`${activeRoute.path}:${refreshKey}`" />
+          <Transition name="console-page-fade" mode="out-in" @after-enter="refreshingPageNames = []">
+            <KeepAlive :include="cachedPageNames" :exclude="refreshingPageNames">
+              <component
+                :is="Component"
+                :key="`${String(activeRoute.name)}:${pageRefreshVersions[String(activeRoute.name)] || 0}`"
+              />
+            </KeepAlive>
           </Transition>
         </RouterView>
       </div>

@@ -24,11 +24,13 @@ jobs:
           - image: web-bbs
             dockerfile: ./treble/apps/web-bbs/Dockerfile
             build_contexts: bass-sdk=./Bass/common/proto/gen-sdk/typescript-fetch/bff_bbs
-            needs_bass_sdk: true
+            sdk_service: bff_bbs
+            sdk_ref: sdk/bff_bbs/typescript-fetch
           - image: web-bbs-admin
             dockerfile: ./treble/apps/web-bbs-admin/Dockerfile
-            build_contexts: ''
-            needs_bass_sdk: false
+            build_contexts: bass-sdk=./Bass/common/proto/gen-sdk/typescript-fetch/bff_bbs_admin
+            sdk_service: bff_bbs_admin
+            sdk_ref: sdk/bff_bbs_admin/typescript-fetch
 
     steps:
       - name: Checkout Treble
@@ -37,12 +39,11 @@ jobs:
           path: treble
 
       - name: Checkout Bass BFF SDK
-        if: matrix.needs_bass_sdk
         uses: actions/checkout@v5
         with:
           repository: Cooooing/Bass
-          ref: sdk/bff_bbs/typescript-fetch
-          path: Bass/common/proto/gen-sdk/typescript-fetch/bff_bbs
+          ref: ${{ matrix.sdk_ref }}
+          path: Bass/common/proto/gen-sdk/typescript-fetch/${{ matrix.sdk_service }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4

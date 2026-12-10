@@ -420,12 +420,35 @@ textarea::placeholder {
   background: hsl(var(--muted) / 0.62);
   font-size: 12px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.directory-table th > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .directory-table td {
   height: 46px;
   padding: 0 14px;
   border-bottom: 1px solid var(--bass-border);
   color: var(--bass-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.directory-table td > * {
+  max-width: 100%;
+}
+.directory-table-cell-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .directory-table tr[data-empty-row] > td {
   padding: 0;
@@ -435,6 +458,25 @@ textarea::placeholder {
 }
 .directory-table [data-fixed] {
   background: var(--bass-surface);
+}
+.directory-table [data-fixed-last-start] {
+  border-inline-end: 1px solid var(--bass-border);
+}
+.directory-table [data-fixed-first-end] {
+  border-inline-start: 1px solid var(--bass-border);
+}
+.directory-table [data-fixed-last-start]::after,
+.directory-table [data-fixed-first-end]::before {
+  display: none;
+}
+.directory-table .directory-selection-checkbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.directory-table th:has(.directory-selection-checkbox),
+.directory-table td:has(.directory-selection-checkbox) {
+  text-align: center;
 }
 .directory-table th > button[aria-pressed] {
   width: 14px;
