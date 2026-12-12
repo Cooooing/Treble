@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from "vue";
+import { computed, h, onDeactivated, ref, watch } from "vue";
 import { Icon } from "@iconify/vue";
 import { SButton, SCard, SCheckbox, SDialog, SInput, SSelect, STable, STabs, STag, toast, type TableColumn } from "@vean/ui";
 import { useI18n } from "vue-i18n";
 import DirectoryPagination from "@/components/DirectoryPagination.vue";
 import { directoryTableText } from "@/components/directory-table-text";
 import { adminPermissionTitle } from "@/router/admin-pages";
-import { useResizableTable } from "@/composables/useResizableTable";
 import { adminApi } from "@/services/admin-api";
 import { LOGIN_REALM, type LoginRealm, type Permission, type Role } from "@/shared/types";
 import { useAuthStore } from "@/stores/auth";
@@ -23,6 +22,7 @@ defineOptions({ name: "RolesPage" });
 type RoleForm = Pick<Role, "id" | "realm" | "name" | "description" | "enabled">;
 
 const { t, locale } = useI18n();
+const tableContentProps = { style: { width: "max-content", minWidth: "100%" } };
 const preferences = usePreferencesStore();
 const auth = useAuthStore();
 const rows = ref<Role[]>([]);
@@ -49,6 +49,10 @@ const permissionBindingFilter = ref<"all" | "selected" | "unselected">("all");
 const deleteOpen = ref(false);
 const deletingRole = ref<Role>();
 const deleting = ref(false);
+onDeactivated(() => {
+  editorOpen.value = false;
+  deleteOpen.value = false;
+});
 
 const pageSize = computed(() => preferences.settings.pageSize);
 const rootRoleName = computed(() => auth.businessConfiguration?.authorization.root_role_name);
@@ -134,9 +138,9 @@ const columns = computed<TableColumn<Role>[]>(() => [
     type: "selection",
     size: 48,
     minSize: 48,
-    maxSize: 48,
+    maxSize: 80,
     fixed: "start",
-    resizable: false,
+    resizable: true,
   },
   {
     accessorKey: "realm",
@@ -157,7 +161,6 @@ const columns = computed<TableColumn<Role>[]>(() => [
   {
     accessorKey: "description",
     header: t("directory.roles.descriptionLabel"),
-    size: 480,
     minSize: 220,
     resizable: true,
     cell: ({ row }) => directoryTableText(row.original.description),
@@ -179,10 +182,10 @@ const columns = computed<TableColumn<Role>[]>(() => [
     id: "actions",
     accessorFn: (row) => row.id,
     header: t("common.actions"),
-    size: 176,
-    minSize: 176,
+    size: 144,
+    minSize: 144,
     fixed: "end",
-    resizable: false,
+    resizable: true,
     cell: ({ row }) =>
       isRootRole(row.original)
         ? undefined
@@ -196,7 +199,6 @@ const columns = computed<TableColumn<Role>[]>(() => [
           ]),
   },
 ]);
-const { columnSizing, contentProps, setTableElement, updateColumnSizing } = useResizableTable(columns);
 
 function newRoleForm(): RoleForm {
   return { id: 0, realm: applied.value.realm, name: "", description: "", enabled: true };
@@ -414,11 +416,9 @@ watch(editorOpen, (open) => {
         </div>
       </div>
       <STable
-        :ref="setTableElement"
-        :column-sizing="columnSizing"
-        :content-props="contentProps"
         :data="rows"
         :columns="columns"
+        :content-props="tableContentProps"
         :row-key="(row) => row.id"
         class="directory-table"
         variant="simple"
@@ -426,7 +426,6 @@ watch(editorOpen, (open) => {
         :bordered="false"
         :rounded="false"
         height="100%"
-        @update:column-sizing="updateColumnSizing"
       >
         <template #header-selection>
           <SCheckbox

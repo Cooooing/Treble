@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from "vue";
+import { computed, h, onDeactivated, ref, watch } from "vue";
 import { SButton, SCard, SCheckbox, SDialog, SInput, SSelect, STable, STag, toast, type TableColumn } from "@vean/ui";
 import { useI18n } from "vue-i18n";
 import DirectoryPagination from "@/components/DirectoryPagination.vue";
 import { directoryTableText } from "@/components/directory-table-text";
-import { useResizableTable } from "@/composables/useResizableTable";
 import { adminApi } from "@/services/admin-api";
 import type { Api } from "@/shared/types";
 import { usePreferencesStore } from "@/stores/preferences";
@@ -13,6 +12,7 @@ defineOptions({ name: "ApisPage" });
 
 const allFilter = "__all__";
 const { t, locale } = useI18n();
+const tableContentProps = { style: { width: "max-content", minWidth: "100%" } };
 const preferences = usePreferencesStore();
 const rows = ref<Api[]>([]);
 const loading = ref(false);
@@ -22,6 +22,9 @@ const page = ref(1);
 const total = ref(0);
 const selectedIDs = ref(new Set<number>());
 const deleteOpen = ref(false);
+onDeactivated(() => {
+  deleteOpen.value = false;
+});
 const deletingIDs = ref<number[]>([]);
 const deleting = ref(false);
 
@@ -52,14 +55,13 @@ const columns = computed<TableColumn<Api>[]>(() => [
     type: "selection",
     size: 48,
     minSize: 48,
-    maxSize: 48,
+    maxSize: 80,
     fixed: "start",
-    resizable: false,
+    resizable: true,
   },
   {
     accessorKey: "name",
     header: t("directory.apis.apiDescription"),
-    size: 300,
     minSize: 180,
     resizable: true,
     cell: ({ row }) => directoryTableText(row.original.name, "font-600"),
@@ -108,10 +110,10 @@ const columns = computed<TableColumn<Api>[]>(() => [
     id: "actions",
     accessorFn: (row) => row.id,
     header: t("common.actions"),
-    size: 110,
-    minSize: 110,
+    size: 80,
+    minSize: 80,
     fixed: "end",
-    resizable: false,
+    resizable: true,
     cell: ({ row }) =>
       h("div", { class: "flex items-center justify-start gap-2" }, [
         row.original.active
@@ -124,7 +126,6 @@ const columns = computed<TableColumn<Api>[]>(() => [
       ]),
   },
 ]);
-const { columnSizing, contentProps, setTableElement, updateColumnSizing } = useResizableTable(columns);
 
 async function load() {
   loading.value = true;
@@ -248,11 +249,9 @@ watch([page, pageSize], () => void load(), { immediate: true });
         </div>
       </div>
       <STable
-        :ref="setTableElement"
-        :column-sizing="columnSizing"
-        :content-props="contentProps"
         :data="rows"
         :columns="columns"
+        :content-props="tableContentProps"
         :row-key="(row) => row.id"
         class="directory-table"
         variant="simple"
@@ -260,7 +259,6 @@ watch([page, pageSize], () => void load(), { immediate: true });
         :bordered="false"
         :rounded="false"
         height="100%"
-        @update:column-sizing="updateColumnSizing"
       >
         <template #header-selection>
           <SCheckbox

@@ -49,7 +49,10 @@ async function copyConfiguration() {
     :show-confirm="false"
     :fixed="true"
     :swipeable="false"
-    :ui="{ content: 'theme-drawer-panel p-0 overflow-hidden' }"
+    :ui="{
+      popup: 'w-[420px] max-w-[100vw]',
+      content: 'w-full max-w-none min-w-0 p-0 overflow-hidden',
+    }"
   >
     <div class="theme-drawer">
       <STabs
@@ -57,6 +60,7 @@ async function copyConfiguration() {
         :items="tabs"
         size="sm"
         :enable-indicator="false"
+        :ui="{ list: 'grid grid-cols-2 gap-1', trigger: 'min-w-0 px-1.5' }"
         class="theme-drawer-tabs"
         :aria-label="t('settings.title')"
       />
@@ -123,19 +127,6 @@ async function copyConfiguration() {
 </template>
 
 <style scoped>
-:global([role="dialog"]:has(.theme-drawer)) {
-  width: min(420px, 100vw) !important;
-  max-width: 100vw !important;
-}
-:global([role="dialog"]:has(.theme-drawer) [data-vean-drawer-content]) {
-  width: 100% !important;
-  max-width: 100% !important;
-}
-:global(.theme-drawer-panel) {
-  width: 100%;
-  max-width: none;
-  min-width: 0;
-}
 .theme-drawer {
   display: flex;
   height: 100%;
@@ -147,15 +138,6 @@ async function copyConfiguration() {
   flex: 0 0 auto;
   margin: 0 20px 16px;
   border-bottom: 1px solid var(--bass-border);
-}
-.theme-drawer-tabs :deep([role="tablist"]) {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-}
-.theme-drawer-tabs :deep([role="tab"]) {
-  min-width: 0;
-  padding-inline: 6px;
 }
 .theme-drawer-scroll {
   min-height: 0;
@@ -211,11 +193,6 @@ async function copyConfiguration() {
 .setting-group label > span {
   min-width: 0;
 }
-.setting-group label :deep(.s-select),
-.setting-group label :deep(.s-input),
-.setting-group label :deep(.s-input-number) {
-  min-width: 0;
-}
 .theme-pane-description {
   margin: -6px 0 18px;
   color: var(--bass-text-muted);
@@ -232,8 +209,5 @@ async function copyConfiguration() {
   padding: 16px 20px;
   border-top: 1px solid var(--bass-border);
   background: var(--bass-surface);
-}
-.theme-drawer-footer :deep(button) {
-  min-width: 0;
 }
 </style>

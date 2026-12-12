@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from "vue";
+import { computed, h, onDeactivated, ref, watch } from "vue";
 import { Icon } from "@iconify/vue";
 import { SButton, SCard, SCheckbox, SDialog, SInput, SSelect, STable, STabs, STag, toast, type TableColumn } from "@vean/ui";
 import { useI18n } from "vue-i18n";
 import DirectoryPagination from "@/components/DirectoryPagination.vue";
 import { directoryTableText } from "@/components/directory-table-text";
-import { useResizableTable } from "@/composables/useResizableTable";
 import { adminPermissionTitle } from "@/router/admin-pages";
 import { adminApi } from "@/services/admin-api";
 import { LOGIN_REALM, type LoginRealm, type Api, type Permission, type PermissionBase } from "@/shared/types";
@@ -22,6 +21,7 @@ defineOptions({ name: "PermissionsPage" });
 const allType = "__all__";
 const noParent = 0;
 const { t, locale } = useI18n();
+const tableContentProps = { style: { width: "max-content", minWidth: "100%" } };
 const preferences = usePreferencesStore();
 const rows = ref<Permission[]>([]);
 const collapsedPermissionIDs = ref(new Set<number>());
@@ -47,6 +47,10 @@ const editorDirectoryLoading = ref(false);
 const deleteOpen = ref(false);
 const deletingPermission = ref<PermissionBase>();
 const deleting = ref(false);
+onDeactivated(() => {
+  editorOpen.value = false;
+  deleteOpen.value = false;
+});
 
 const types = computed(() => [
   { label: t("directory.permissions.rootMenu"), value: "root_menu" },
@@ -140,15 +144,15 @@ const columns = computed<TableColumn<PermissionTreeRow>[]>(() => [
     type: "selection",
     size: 48,
     minSize: 48,
-    maxSize: 48,
+    maxSize: 80,
     fixed: "start",
-    resizable: false,
+    resizable: true,
   },
   {
     id: "realm",
     accessorFn: (row) => row.permission.realm,
     header: t("directory.realms.label"),
-    size: 180,
+    size: 150,
     minSize: 150,
     resizable: true,
     cell: ({ row }) => directoryTableText(t(row.original.permission.realm === LOGIN_REALM.BBS ? "directory.realms.bbs" : "directory.realms.bbsAdmin")),
@@ -157,7 +161,7 @@ const columns = computed<TableColumn<PermissionTreeRow>[]>(() => [
     id: "permission",
     accessorFn: (row) => row.permission.route,
     header: t("directory.permissions.permission"),
-    size: 280,
+    size: 180,
     minSize: 180,
     resizable: true,
     cell: ({ row }) => {
@@ -186,7 +190,7 @@ const columns = computed<TableColumn<PermissionTreeRow>[]>(() => [
     id: "type",
     accessorFn: (row) => row.permission.type,
     header: t("common.type"),
-    size: 150,
+    size: 130,
     minSize: 125,
     resizable: true,
     cell: ({ row }) => directoryTableText(typeLabel.value[row.original.permission.type]),
@@ -195,7 +199,7 @@ const columns = computed<TableColumn<PermissionTreeRow>[]>(() => [
     id: "route",
     accessorFn: (row) => row.permission.route,
     header: t("directory.permissions.route"),
-    size: 300,
+    size: 250,
     minSize: 180,
     resizable: true,
     cell: ({ row }) => directoryTableText(row.original.permission.route),
@@ -204,7 +208,7 @@ const columns = computed<TableColumn<PermissionTreeRow>[]>(() => [
     id: "description",
     accessorFn: (row) => row.permission.description,
     header: t("directory.permissions.descriptionLabel"),
-    size: 280,
+    size: 220,
     minSize: 180,
     resizable: true,
     cell: ({ row }) => directoryTableText(row.original.permission.description),
@@ -213,7 +217,7 @@ const columns = computed<TableColumn<PermissionTreeRow>[]>(() => [
     id: "status",
     accessorFn: (row) => row.permission.enabled,
     header: t("common.status"),
-    size: 140,
+    size: 120,
     minSize: 120,
     resizable: true,
     cell: ({ row }) =>
@@ -227,10 +231,10 @@ const columns = computed<TableColumn<PermissionTreeRow>[]>(() => [
     id: "actions",
     accessorFn: (row) => row.permission.id,
     header: t("common.actions"),
-    size: 156,
-    minSize: 156,
+    size: 144,
+    minSize: 144,
     fixed: "end",
-    resizable: false,
+    resizable: true,
     cell: ({ row }) =>
       h("div", { class: "flex items-center justify-start gap-2" }, [
         h(SButton, { size: "sm", variant: "outline", onClick: () => editPermission(row.original.permission) }, () => t("common.edit")),
@@ -242,7 +246,6 @@ const columns = computed<TableColumn<PermissionTreeRow>[]>(() => [
       ]),
   },
 ]);
-const { columnSizing, contentProps, setTableElement, updateColumnSizing } = useResizableTable(columns);
 
 function togglePermissionTree(permissionID: number) {
   const collapsed = new Set(collapsedPermissionIDs.value);
@@ -506,11 +509,9 @@ watch([page, pageSize], () => void load(), { immediate: true });
         </div>
       </div>
       <STable
-        :ref="setTableElement"
-        :column-sizing="columnSizing"
-        :content-props="contentProps"
         :data="tableRows"
         :columns="columns"
+        :content-props="tableContentProps"
         :row-key="(row) => row.permission.id"
         class="directory-table"
         variant="simple"
@@ -518,7 +519,6 @@ watch([page, pageSize], () => void load(), { immediate: true });
         :bordered="false"
         :rounded="false"
         height="100%"
-        @update:column-sizing="updateColumnSizing"
       >
         <template #header-selection>
           <SCheckbox
@@ -550,7 +550,6 @@ watch([page, pageSize], () => void load(), { immediate: true });
     <SDialog
       v-model:open="editorOpen"
       :title="editingPermission ? t('directory.permissions.edit') : t('directory.permissions.create')"
-      class="permission-editor-dialog"
       size="xl"
       :ui="{
         popup: 'flex h-[min(760px,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-[960px] flex-col',

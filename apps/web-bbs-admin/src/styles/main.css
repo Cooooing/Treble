@@ -203,38 +203,6 @@ textarea::placeholder {
   align-items: center;
   justify-content: center;
 }
-.console-theme-switch [data-vean-switch-control] {
-  width: 44px;
-  height: 24px;
-  border: 1px solid hsl(var(--primary) / 16%);
-  border-radius: 999px;
-  background: hsl(var(--muted));
-  box-shadow: inset 0 1px 1px hsl(var(--foreground) / 5%);
-}
-.console-theme-switch [data-vean-switch-thumb] {
-  width: 20px;
-  height: 20px;
-  color: hsl(var(--amber-500));
-  background: var(--bass-surface);
-  box-shadow: 0 1px 3px hsl(var(--foreground) / 18%);
-}
-.console-theme-switch [data-vean-switch-thumb] > [data-vean-icon] {
-  width: 12px;
-  height: 12px;
-}
-.console-theme-switch [data-vean-switch-control][data-state="checked"] {
-  border-color: hsl(var(--primary) / 0.38);
-  background: hsl(var(--primary) / 18%);
-}
-.console-theme-switch [data-vean-switch-control][data-state="checked"] [data-vean-switch-thumb] {
-  color: hsl(var(--indigo-500));
-  background: hsl(var(--primary-foreground));
-}
-.console-theme-switch [data-vean-switch-control]:focus-visible {
-  outline: 0;
-  box-shadow: 0 0 0 3px hsl(var(--primary) / 18%);
-}
-
 .console-layout-tab {
   border-bottom: 1px solid var(--bass-border);
   background: var(--bass-surface);
@@ -351,6 +319,108 @@ textarea::placeholder {
   align-items: center;
   gap: 16px 20px;
 }
+.directory-filter-form--scheduler-config {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.directory-filter-form--scheduler-records {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.directory-filter-form--scheduler-records > .directory-filter-actions {
+  grid-column: 4;
+  grid-row: auto;
+  justify-content: flex-end;
+}
+@media (max-width: 1900px) {
+  .directory-filter-form--scheduler-records {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .directory-filter-form--scheduler-records > .directory-filter-actions {
+    grid-column: 2;
+  }
+}
+@media (max-width: 1200px) {
+  .directory-filter-form--scheduler-records {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .directory-filter-form--scheduler-records > .directory-filter-actions {
+    grid-column: 1;
+  }
+}
+.scheduler-record-range {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--bass-text-muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+.scheduler-record-range:not(label) > :last-child {
+  min-width: 0;
+  width: 100%;
+}
+.scheduler-date-range-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.scheduler-date-range-trigger > span {
+  min-width: 0;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.scheduler-date-range-trigger > svg {
+  flex: none;
+  margin-left: 4px;
+}
+.scheduler-date-time-popup {
+  display: grid;
+  width: min(480px, calc(100vw - 2rem));
+  gap: 8px;
+  padding: 8px;
+}
+.scheduler-date-time-field {
+  min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  justify-self: center;
+}
+.scheduler-date-time-popup > * {
+  min-width: 0;
+  width: 100%;
+}
+.scheduler-date-time-popup > .scheduler-date-time-field {
+  width: fit-content;
+  max-width: 100%;
+  justify-self: center;
+}
+.scheduler-date-time-popup--single {
+  width: min(360px, calc(100vw - 2rem));
+}
+.scheduler-date-time-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+.scheduler-record-range-inputs {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.scheduler-record-range-inputs > * {
+  min-width: 0;
+}
+.directory-filter-form--scheduler-config > .directory-filter-actions,
+.directory-filter-form--scheduler-records > .directory-filter-actions {
+  grid-row: auto;
+}
 .directory-filter-form > label {
   display: flex;
   min-width: 0;
@@ -424,6 +494,9 @@ textarea::placeholder {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.directory-table th[data-fixed] {
+  background: var(--bass-surface);
+}
 .directory-table th > span {
   display: block;
   min-width: 0;
@@ -455,19 +528,6 @@ textarea::placeholder {
 }
 .directory-table tr[data-vean-table-row]:hover td {
   background: hsl(var(--accent));
-}
-.directory-table [data-fixed] {
-  background: var(--bass-surface);
-}
-.directory-table [data-fixed-last-start] {
-  border-inline-end: 1px solid var(--bass-border);
-}
-.directory-table [data-fixed-first-end] {
-  border-inline-start: 1px solid var(--bass-border);
-}
-.directory-table [data-fixed-last-start]::after,
-.directory-table [data-fixed-first-end]::before {
-  display: none;
 }
 .directory-table .directory-selection-checkbox {
   display: inline-flex;
@@ -531,10 +591,6 @@ textarea::placeholder {
   color: var(--bass-text);
   font-size: 16px;
   font-weight: 650;
-}
-
-.permission-editor-dialog {
-  transform: translate(-50%, -50%) !important;
 }
 
 .bass-grayscale {
@@ -825,12 +881,18 @@ textarea::placeholder {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
+  .directory-filter-form--scheduler-records {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .directory-filter-actions {
     height: auto;
     min-height: 36px;
     grid-column: 2;
     grid-row: auto;
     justify-content: flex-end;
+  }
+  .scheduler-record-range {
+    grid-column: span 1;
   }
   .directory-pagination {
     align-items: flex-start;
@@ -872,6 +934,12 @@ textarea::placeholder {
 @media (max-width: 560px) {
   .directory-filter-form {
     grid-template-columns: 1fr;
+  }
+  .scheduler-record-range {
+    grid-column: span 1;
+  }
+  .directory-filter-form--scheduler-records > .directory-filter-actions {
+    grid-column: 1;
   }
 }
 

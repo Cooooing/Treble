@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from "vue";
+import { computed, h, onDeactivated, ref, watch } from "vue";
 import { SButton, SCard, SCheckbox, SDialog, SInput, SSelect, STable, STag, toast, type TableColumn } from "@vean/ui";
 import { useI18n } from "vue-i18n";
 import DirectoryPagination from "@/components/DirectoryPagination.vue";
 import { directoryTableText } from "@/components/directory-table-text";
-import { useResizableTable } from "@/composables/useResizableTable";
 import { adminApi } from "@/services/admin-api";
 import { LOGIN_REALM, type Account, type Role } from "@/shared/types";
 import { useAuthStore } from "@/stores/auth";
@@ -14,6 +13,7 @@ defineOptions({ name: "AccountsPage" });
 
 const allStatus = "__all__";
 const { t, locale } = useI18n();
+const tableContentProps = { style: { width: "max-content", minWidth: "100%" } };
 const rows = ref<Account[]>([]);
 const roles = ref<Role[]>([]);
 const loading = ref(false);
@@ -27,6 +27,9 @@ const roleSearch = ref("");
 const roleStatusFilter = ref<"all" | "enabled" | "disabled">("all");
 const roleBindingFilter = ref<"all" | "selected" | "unselected">("all");
 const bindingOpen = ref(false);
+onDeactivated(() => {
+  bindingOpen.value = false;
+});
 const bindingLoading = ref(false);
 const saving = ref(false);
 const preferences = usePreferencesStore();
@@ -85,7 +88,7 @@ const columns = computed<TableColumn<Account>[]>(() => [
   {
     accessorKey: "id",
     header: t("directory.accounts.id"),
-    size: 100,
+    size: 90,
     minSize: 80,
     resizable: true,
     cell: ({ row }) => directoryTableText(row.original.id),
@@ -93,7 +96,7 @@ const columns = computed<TableColumn<Account>[]>(() => [
   {
     accessorKey: "name",
     header: t("directory.accounts.username"),
-    size: 240,
+    size: 160,
     minSize: 160,
     resizable: true,
     cell: ({ row }) => directoryTableText(row.original.name, "font-600"),
@@ -101,7 +104,7 @@ const columns = computed<TableColumn<Account>[]>(() => [
   {
     accessorKey: "nickname",
     header: t("directory.accounts.nickname"),
-    size: 210,
+    size: 180,
     minSize: 140,
     resizable: true,
     cell: ({ row }) => directoryTableText(row.original.nickname),
@@ -109,7 +112,7 @@ const columns = computed<TableColumn<Account>[]>(() => [
   {
     accessorKey: "email",
     header: t("directory.accounts.email"),
-    size: 240,
+    size: 200,
     minSize: 170,
     resizable: true,
     cell: ({ row }) => directoryTableText(row.original.email),
@@ -117,7 +120,7 @@ const columns = computed<TableColumn<Account>[]>(() => [
   {
     accessorKey: "phone",
     header: t("directory.accounts.phone"),
-    size: 180,
+    size: 150,
     minSize: 140,
     resizable: true,
     cell: ({ row }) => directoryTableText(row.original.phone),
@@ -125,7 +128,7 @@ const columns = computed<TableColumn<Account>[]>(() => [
   {
     accessorKey: "status",
     header: t("common.status"),
-    size: 160,
+    size: 140,
     minSize: 130,
     resizable: true,
     cell: ({ row }) =>
@@ -138,7 +141,7 @@ const columns = computed<TableColumn<Account>[]>(() => [
   {
     accessorKey: "created_at",
     header: t("directory.accounts.createdAt"),
-    size: 240,
+    size: 210,
     minSize: 180,
     resizable: true,
     cell: ({ row }) => directoryTableText(row.original.created_at ? new Date(row.original.created_at).toLocaleString() : "-"),
@@ -147,10 +150,10 @@ const columns = computed<TableColumn<Account>[]>(() => [
     id: "actions",
     accessorFn: (row) => row.id,
     header: t("common.actions"),
-    size: 152,
-    minSize: 152,
+    size: 88,
+    minSize: 88,
     fixed: "end",
-    resizable: false,
+    resizable: true,
     cell: ({ row }) =>
       row.original.name === rootAccountName.value
         ? undefined
@@ -161,7 +164,6 @@ const columns = computed<TableColumn<Account>[]>(() => [
           ]),
   },
 ]);
-const { columnSizing, contentProps, setTableElement, updateColumnSizing } = useResizableTable(columns);
 
 function statusLabel(status: Account["status"]) {
   return {
@@ -286,11 +288,9 @@ watch([page, pageSize], () => void load(), { immediate: true });
         <h2>{{ t("directory.accounts.listTitle") }}</h2>
       </div>
       <STable
-        :ref="setTableElement"
-        :column-sizing="columnSizing"
-        :content-props="contentProps"
         :data="rows"
         :columns="columns"
+        :content-props="tableContentProps"
         :row-key="(row) => row.id"
         class="directory-table"
         variant="simple"
@@ -298,7 +298,6 @@ watch([page, pageSize], () => void load(), { immediate: true });
         :bordered="false"
         :rounded="false"
         height="100%"
-        @update:column-sizing="updateColumnSizing"
       />
       <DirectoryPagination
         v-model:page="page"
