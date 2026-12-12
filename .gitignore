@@ -4,6 +4,7 @@
 **/.vite/
 **/.ubean/
 **/*.tsbuildinfo
+/apps/web-bbs-admin/packages/
 
 # Local runtime configuration and diagnostics
 .env

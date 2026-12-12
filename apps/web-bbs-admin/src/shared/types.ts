@@ -1,3 +1,12 @@
+import type {
+  DelayedTask,
+  DelayedTaskExecutionRecord,
+  DelayedTaskVersion,
+  ScheduledTask,
+  ScheduledTaskExecutionRecord,
+  ScheduledTaskVersion,
+} from "@bass/bff_bbs_admin-sdk-fetch/models";
+
 export interface TokenPair {
   access_token: string;
   refresh_token: string;
@@ -70,6 +79,10 @@ export interface PageResult<T> {
     size: number;
   };
 }
+export type SchedulerTaskKind = "scheduled" | "delayed";
+export type SchedulerTask = ScheduledTask | DelayedTask;
+export type SchedulerTaskVersion = ScheduledTaskVersion | DelayedTaskVersion;
+export type SchedulerExecutionRecord = ScheduledTaskExecutionRecord | DelayedTaskExecutionRecord;
 export interface AuthorizationBusinessConfiguration {
   root_account_name: string;
   root_role_name: string;

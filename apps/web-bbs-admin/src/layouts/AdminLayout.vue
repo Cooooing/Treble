@@ -7,6 +7,8 @@ import {
   SAvatar,
   SButton,
   SButtonIcon,
+  SCommand,
+  SDialog,
   SDropdownMenu,
   SLayoutTrigger,
   SPageTabs,
@@ -40,6 +42,7 @@ const avatarUrl = ref("");
 const pageRefreshVersions = ref<Record<string, number>>({});
 const refreshingPageNames = ref<string[]>([]);
 const watermarkColor = ref("rgba(0, 0, 0, 0.15)");
+const menuSearchOpen = ref(false);
 let avatarObjectUrl = "";
 const localeItems = [
   { value: "zh-CN", label: "简体中文" },
@@ -48,6 +51,12 @@ const localeItems = [
 
 const initial = computed(() => auth.principal?.roles[0]?.name.slice(0, 1).toUpperCase() || "A");
 const shellItems = computed(() => navigation.menuTree.map(toShellItem));
+const menuSearchItems = computed(() => navigation.items.map((item) => ({
+  value: item.path,
+  label: item.title,
+  description: item.path,
+  icon: item.icon,
+})));
 const cachedPageNames = computed(() =>
   tabs.items
     .map((item) => adminPageByPath.get(item.value)?.componentName)
@@ -85,8 +94,10 @@ function toShellItem(node: NavigationNode): AppShellMenuOptionData {
 onMounted(() => {
   syncWatermarkColor();
   void loadAvatar();
+  window.addEventListener("keydown", onGlobalKeydown);
 });
 onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onGlobalKeydown);
   if (avatarObjectUrl) URL.revokeObjectURL(avatarObjectUrl);
 });
 
@@ -119,6 +130,19 @@ function selectMenu(path: string) {
   if (path !== route.path) void router.push(path);
 }
 
+function onGlobalKeydown(event: KeyboardEvent) {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    menuSearchOpen.value = true;
+  }
+}
+
+function selectSearchedMenu(event: CustomEvent<{ value?: string }>) {
+  const path = event.detail.value;
+  menuSearchOpen.value = false;
+  if (path && navigation.items.some((item) => item.path === path)) selectMenu(path);
+}
+
 async function loadAvatar() {
   try {
     const nextAvatarUrl = await adminApi.currentAvatar();
@@ -141,9 +165,10 @@ function closeTab(path: string) {
     else {
       const pageName = adminPageByPath.get(fallback)?.name;
       if (pageName) {
+        const componentName = adminPageByPath.get(fallback)?.componentName || pageName;
         pageRefreshVersions.value = {
           ...pageRefreshVersions.value,
-          [pageName]: (pageRefreshVersions.value[pageName] || 0) + 1,
+          [componentName]: (pageRefreshVersions.value[componentName] || 0) + 1,
         };
       }
       tabs.setActive(fallback);
@@ -156,13 +181,19 @@ function reorderTabs(items: TabItem[]) {
 function refreshContent() {
   const page = adminPageByPath.get(route.path);
   if (!page) return;
-  refreshingPageNames.value = [page.componentName];
+  const componentName = page.componentName;
+  refreshingPageNames.value = [componentName];
   void nextTick(() => {
     pageRefreshVersions.value = {
       ...pageRefreshVersions.value,
-      [page.name]: (pageRefreshVersions.value[page.name] || 0) + 1,
+      [componentName]: (pageRefreshVersions.value[componentName] || 0) + 1,
     };
   });
+}
+function pageInstanceKey(path: string, routeName: string | symbol | null | undefined) {
+  const page = adminPageByPath.get(path);
+  const key = page?.componentName || String(routeName);
+  return `${key}:${pageRefreshVersions.value[key] || 0}`;
 }
 function requestLogout() {
   dialog.warning(t("app.logoutConfirm"), {
@@ -201,7 +232,7 @@ function syncWatermarkColor() {
     :breadcrumb-visible="true"
     :trigger-visible="false"
     :ui="shellUi"
-    expand-strategy="selected"
+    expand-strategy="keep"
     @update:open="layout.sidebarOpen = $event"
     @update:mobile-open="layout.mobileOpen = $event"
     @select="selectMenu"
@@ -211,6 +242,14 @@ function syncWatermarkColor() {
     <template #sidebar-end><SLayoutTrigger class="console-sidebar-trigger" /></template>
     <template #header-end>
       <div class="console-header-actions">
+        <SButtonIcon
+          icon="lucide:search"
+          size="sm"
+          variant="ghost"
+          :aria-label="`${t('app.search')} (Ctrl+K)`"
+          :title="`${t('app.search')} (Ctrl+K)`"
+          @click="menuSearchOpen = true"
+        />
         <SThemeModeSwitch
           class="console-theme-switch"
           size="md"
@@ -272,7 +311,7 @@ function syncWatermarkColor() {
             <KeepAlive :include="cachedPageNames" :exclude="refreshingPageNames">
               <component
                 :is="Component"
-                :key="`${String(activeRoute.name)}:${pageRefreshVersions[String(activeRoute.name)] || 0}`"
+                :key="pageInstanceKey(activeRoute.path, activeRoute.name)"
               />
             </KeepAlive>
           </Transition>
@@ -290,5 +329,22 @@ function syncWatermarkColor() {
       />
     </main>
   </SAppShell>
+  <SDialog
+    v-model:open="menuSearchOpen"
+    :title="t('app.search')"
+    size="md"
+    :ui="{
+      popup: 'w-[calc(100vw-2rem)] max-w-[560px]',
+      content: 'p-0 overflow-hidden',
+    }"
+  >
+    <SCommand
+      :items="menuSearchItems"
+      :placeholder="t('app.search')"
+      :empty-label="t('app.noAccessibleMenus')"
+      :input-props="{ autofocus: true }"
+      @select="selectSearchedMenu"
+    />
+  </SDialog>
   <ThemeDrawer />
 </template>

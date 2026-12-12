@@ -3,11 +3,7 @@
     "target": "ESNext", "lib": ["DOM", "DOM.Iterable", "ESNext"], "module": "ESNext",
     "moduleResolution": "Bundler", "strict": true, "noUnusedLocals": false,
     "noUnusedParameters": false, "verbatimModuleSyntax": true, "isolatedModules": true,
-    "noEmit": true, "skipLibCheck": true, "baseUrl": ".", "paths": {
-      "@/*": ["src/*"],
-      "@bass/bbs-admin-sdk-fetch": ["../../../Bass/common/proto/gen-sdk/typescript-fetch/bff_bbs_admin/src/index.ts"],
-      "@bass/bbs-admin-sdk-fetch/*": ["../../../Bass/common/proto/gen-sdk/typescript-fetch/bff_bbs_admin/src/*"]
-    },
+    "noEmit": true, "skipLibCheck": true, "baseUrl": ".", "paths": { "@/*": ["src/*"] },
     "types": ["vite/client"]
   },
   "include": ["src/**/*.ts", "src/**/*.vue", "vite.config.ts", "uno.config.ts"]

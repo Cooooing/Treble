@@ -5,11 +5,11 @@
   "description": "Bass BBS 管理端。",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 9527 --strictPort",
-    "build": "vue-tsc --noEmit && vite build",
+    "dev": "node scripts/link-bass-sdk.mjs development && vite --host 0.0.0.0 --port 9527 --strictPort",
+    "build": "node scripts/link-bass-sdk.mjs production && vue-tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 9527 --strictPort",
-    "lint": "eslint src --max-warnings 0",
-    "typecheck": "vue-tsc --noEmit"
+    "lint": "node scripts/link-bass-sdk.mjs development && eslint src --max-warnings 0",
+    "typecheck": "node scripts/link-bass-sdk.mjs development && vue-tsc --noEmit"
   },
   "dependencies": {
     "@iconify/vue": "5.0.5",

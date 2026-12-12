@@ -5,7 +5,7 @@ import type {
   Permission as SdkPermission,
   RbacAccount as SdkAccount,
   Role as SdkRole,
-} from '@bass/bbs-admin-sdk-fetch/models';
+} from '@bass/bff_bbs_admin-sdk-fetch/models';
 import { adminSdk, adminSdkFetch } from './admin-sdk';
 import type {
   Account,

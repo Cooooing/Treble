@@ -60,6 +60,7 @@ router.beforeEach(async (to) => {
   ensureAdminRoutes();
   const navigation = useNavigationStore();
   if (to.name === "admin") return navigation.home;
+  if (to.path === "/scheduler") return "/scheduler/scheduled-tasks";
 
   const isAuthorizedPath = navigation.items.some((item) => item.path === to.path);
   if (!isAuthorizedPath) return navigation.home;

@@ -4,14 +4,16 @@ import {
   AdminRbacAPIService,
   AdminRbacPermissionService,
   AdminRbacRoleService,
+  SchedulerDelayedTaskAdminService,
+  SchedulerScheduledTaskAdminService,
   SystemConfigurationService,
-} from '@bass/bbs-admin-sdk-fetch/apis';
-import { Configuration, ResponseError, type FetchAPI, type Middleware } from '@bass/bbs-admin-sdk-fetch/runtime';
+} from '@bass/bff_bbs_admin-sdk-fetch/apis';
+import { Configuration, ResponseError, type FetchAPI, type Middleware } from '@bass/bff_bbs_admin-sdk-fetch/runtime';
 import type { TokenPair } from '@/shared/types';
 import { tokenStore } from './token-store';
 
 const prefix = import.meta.env.VITE_BBS_ADMIN_API_PREFIX || '/api/bbs-admin';
-const anonymousPaths = ['/v1/user/auth/login', '/v1/user/auth/refresh-token'];
+const anonymousPaths = ['/v1/admin/auth/login', '/v1/admin/auth/refresh-token'];
 
 function tokenPairFromResponse(tokens: {
   accessToken?: string;
@@ -143,5 +145,7 @@ export const adminSdk = {
   apis: new AdminRbacAPIService(configuration),
   permissions: new AdminRbacPermissionService(configuration),
   roles: new AdminRbacRoleService(configuration),
+  scheduledTasks: new SchedulerScheduledTaskAdminService(configuration),
+  delayedTasks: new SchedulerDelayedTaskAdminService(configuration),
   systemConfiguration: new SystemConfigurationService(configuration),
 };
