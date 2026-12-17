@@ -5,11 +5,11 @@
   "description": "Bass BBS 管理端。",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/install-generated-sdk.mjs bff_bbs_admin development && vite --host 0.0.0.0 --port 9527 --strictPort",
-    "build": "node scripts/install-generated-sdk.mjs bff_bbs_admin production && vue-tsc --noEmit && vite build",
+    "dev": "node ../../scripts/install-generated-sdk.mjs bff_bbs_admin development && vite --host 0.0.0.0 --port 9527 --strictPort",
+    "build": "node ../../scripts/install-generated-sdk.mjs bff_bbs_admin production && vue-tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 9527 --strictPort",
-    "lint": "node scripts/install-generated-sdk.mjs bff_bbs_admin development && eslint src --max-warnings 0",
-    "typecheck": "node scripts/install-generated-sdk.mjs bff_bbs_admin development && vue-tsc --noEmit"
+    "lint": "node ../../scripts/install-generated-sdk.mjs bff_bbs_admin development && eslint src --max-warnings 0",
+    "typecheck": "node ../../scripts/install-generated-sdk.mjs bff_bbs_admin development && vue-tsc --noEmit"
   },
   "dependencies": {
     "@ctrl/golang-template": "2.0.1",

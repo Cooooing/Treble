@@ -1,13 +1,17 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
-import { loadEnv } from 'vite';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const appRoot = process.cwd();
+const workspaceRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const appRequire = createRequire(path.join(appRoot, 'package.json'));
+const { loadEnv } = await import(pathToFileURL(appRequire.resolve('vite')).href);
 const service = process.argv[2] || 'bff_bbs_admin';
 const mode = process.argv[3] || 'development';
 const env = loadEnv(mode, appRoot, '');
 const configuredBassRepo = process.env.BASS_REPO || env.BASS_REPO;
-const bassRepo = path.resolve(configuredBassRepo || path.join(appRoot, '../../../Bass'));
+const bassRepo = path.resolve(workspaceRoot, configuredBassRepo || '../Bass');
 const sdkSource = path.join(bassRepo, 'common/proto/gen-sdk/typescript-fetch', service, 'src');
 
 if (!existsSync(path.join(sdkSource, 'index.ts'))) {

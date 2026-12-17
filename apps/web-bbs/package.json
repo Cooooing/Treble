@@ -3,15 +3,15 @@
   "private": true,
   "packageManager": "pnpm@12.23.0",
   "scripts": {
-    "dev": "node ../web-bbs-admin/scripts/install-generated-sdk.mjs bff_bbs development && vike dev",
-    "build": "node ../web-bbs-admin/scripts/install-generated-sdk.mjs bff_bbs production && vike build",
+    "dev": "node ../../scripts/install-generated-sdk.mjs bff_bbs development && vike dev",
+    "build": "node ../../scripts/install-generated-sdk.mjs bff_bbs production && vike build",
     "preview": "vike preview",
     "prod": "vike build && node ./dist/server/index.mjs",
     "format": "prettier . --config ../../prettier.config.js --write",
     "format:check": "prettier . --config ../../prettier.config.js --check",
     "lint": "eslint . --config ../../eslint.config.js",
     "lint:fix": "eslint . --config ../../eslint.config.js --fix",
-    "typecheck": "node ../web-bbs-admin/scripts/install-generated-sdk.mjs bff_bbs development && tsc --noEmit"
+    "typecheck": "node ../../scripts/install-generated-sdk.mjs bff_bbs development && tsc --noEmit"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",

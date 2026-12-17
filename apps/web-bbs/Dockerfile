@@ -13,6 +13,7 @@ RUN --mount=type=cache,id=web-bbs-pnpm-store,target=/pnpm/store \
 
 COPY apps/web-bbs apps/web-bbs
 COPY common common
+COPY scripts scripts
 
 # The generated BFF SDK remains owned by Bass and is supplied as a named build context.
 COPY --from=bass-sdk src \
