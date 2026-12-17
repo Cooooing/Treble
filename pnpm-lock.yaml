@@ -287,6 +287,9 @@ importers:
 
   apps/web-bbs-admin:
     dependencies:
+      '@ctrl/golang-template':
+        specifier: 2.0.1
+        version: 2.0.1
       '@iconify/vue':
         specifier: 5.0.5
         version: 5.0.5(vue@3.5.45(typescript@5.9.3))
@@ -305,6 +308,9 @@ importers:
       pinia:
         specifier: 4.1.0
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.45(typescript@5.9.3))
+      vditor:
+        specifier: 3.8.12
+        version: 3.8.12
       vue:
         specifier: 3.5.45
         version: 3.5.45(typescript@5.9.3)
@@ -452,6 +458,10 @@ packages:
 
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
+
+  '@ctrl/golang-template@2.0.1':
+    resolution: {integrity: sha512-ku+l4YenFBqz2d1oWUM7/9CihQbUGAaywc5x6iDi9/lNcyqkhLPZcU5wFpTiaBSTkQfrtmBGsQt5ibSiT1FUhA==}
+    engines: {node: '>=18'}
 
   '@esbuild/aix-ppc64@0.25.12':
     resolution: {integrity: sha512-Hhmwd6CInZ3dwpuGTF8fJG6yoWmsToE+vYgD4nytZVxcu1ulHpUQRAB1UJ8+N1Am3Mz4+xOByoQoSZf4D+CpkA==}
@@ -3771,6 +3781,8 @@ snapshots:
     dependencies:
       hashery: 1.5.1
       keyv: 5.6.0
+
+  '@ctrl/golang-template@2.0.1': {}
 
   '@esbuild/aix-ppc64@0.25.12':
     optional: true

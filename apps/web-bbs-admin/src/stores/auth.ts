@@ -1,6 +1,6 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
-import { adminApi } from "@/services/admin-api";
+import { adminSdk, tokenPairFromResponse } from "@/services/admin-sdk";
 import { tokenStore } from "@/services/token-store";
 import type { BusinessConfiguration, Principal } from "@/shared/types";
 
@@ -37,10 +37,28 @@ export const useAuthStore = defineStore("auth", () => {
 
     const request = (async () => {
       try {
-        const [nextPrincipal, configuration] = await Promise.all([adminApi.principal(), adminApi.businessConfiguration()]);
+        const [principalResponse, configurationResponse] = await Promise.all([
+          adminSdk.auth.getPrincipal({ body: {} }),
+          adminSdk.systemConfiguration.getBusinessConfiguration({ body: {} }),
+        ]);
         if (requestSynchronization !== synchronization || !tokenStore.hasState()) return false;
-        principal.value = nextPrincipal;
-        businessConfiguration.value = configuration;
+        principal.value = {
+          roles: (principalResponse.roles ?? []).map((role) => ({ id: Number(role.id ?? 0), name: role.name ?? "" })),
+          permissions: (principalResponse.permissions ?? []).map((permission) => ({
+            id: Number(permission.id ?? 0),
+            type: (permission.type ?? "menu") as "root_menu" | "menu" | "button",
+            parent_id: permission.parentId ? Number(permission.parentId) : undefined,
+            route: permission.route ?? "",
+            icon: permission.icon,
+            sort: permission.sort ?? 0,
+          })),
+        };
+        businessConfiguration.value = {
+          authorization: {
+            root_account_name: configurationResponse.authorization?.rootAccountName ?? "",
+            root_role_name: configurationResponse.authorization?.rootRoleName ?? "",
+          },
+        };
         initialized.value = true;
         return true;
       } catch {
@@ -71,7 +89,10 @@ export const useAuthStore = defineStore("auth", () => {
   async function login(account: string, password: string) {
     loading.value = true;
     try {
-      tokenStore.set(await adminApi.login(account, password));
+      const tokens = await adminSdk.auth.login({
+        loginReq: { type: "LOGIN_TYPE_PASSWORD", passwordCredential: { account, password, code: "" } },
+      });
+      tokenStore.set(tokenPairFromResponse(tokens));
       if (!(await synchronize())) throw new Error("无法恢复管理端登录状态。");
     } finally {
       loading.value = false;
@@ -79,7 +100,7 @@ export const useAuthStore = defineStore("auth", () => {
   }
   async function logout() {
     try {
-      if (tokenStore.hasState()) await adminApi.logout();
+      if (tokenStore.hasState()) await adminSdk.auth.logout({ body: {} });
     } finally {
       principal.value = undefined;
       businessConfiguration.value = undefined;

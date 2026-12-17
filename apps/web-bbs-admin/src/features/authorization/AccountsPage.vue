@@ -4,10 +4,12 @@ import { SButton, SCard, SCheckbox, SDialog, SInput, SSelect, STable, STag, toas
 import { useI18n } from "vue-i18n";
 import DirectoryPagination from "@/components/DirectoryPagination.vue";
 import { directoryTableText } from "@/components/directory-table-text";
-import { adminApi } from "@/services/admin-api";
+import { adminSdk } from "@/services/admin-sdk";
+import { mapAccount, mapRole } from "@/shared/admin-models";
 import { LOGIN_REALM, type Account, type Role } from "@/shared/types";
 import { useAuthStore } from "@/stores/auth";
 import { usePreferencesStore } from "@/stores/preferences";
+import { createLatestRequest } from "@/shared/latest-request";
 
 defineOptions({ name: "AccountsPage" });
 
@@ -17,6 +19,8 @@ const tableContentProps = { style: { width: "max-content", minWidth: "100%" } };
 const rows = ref<Account[]>([]);
 const roles = ref<Role[]>([]);
 const loading = ref(false);
+const listRequest = createLatestRequest();
+const bindRequest = createLatestRequest();
 const page = ref(1);
 const total = ref(0);
 const filters = ref({ name: "", nickname: "", email: "", phone: "", status: allStatus });
@@ -27,10 +31,14 @@ const roleSearch = ref("");
 const roleStatusFilter = ref<"all" | "enabled" | "disabled">("all");
 const roleBindingFilter = ref<"all" | "selected" | "unselected">("all");
 const bindingOpen = ref(false);
+const bindingLoading = ref(false);
 onDeactivated(() => {
+  listRequest.invalidate();
+  bindRequest.invalidate();
+  loading.value = false;
+  bindingLoading.value = false;
   bindingOpen.value = false;
 });
-const bindingLoading = ref(false);
 const saving = ref(false);
 const preferences = usePreferencesStore();
 const auth = useAuthStore();
@@ -174,27 +182,33 @@ function statusLabel(status: Account["status"]) {
   }[status];
 }
 async function load() {
+  const requestID = listRequest.begin();
   loading.value = true;
   try {
-    const [accounts, directory] = await Promise.all([
-      adminApi.accounts({
-        name: applied.value.name,
-        nickname: applied.value.nickname,
-        email: applied.value.email,
-        phone: applied.value.phone,
-        status: applied.value.status === allStatus ? "" : applied.value.status,
-        page: page.value,
-        size: pageSize.value,
+    const [accountPage, rolePage] = await Promise.all([
+      adminSdk.accounts.pageAccounts({
+        pageAccountsReq: {
+          name: applied.value.name.trim() || undefined,
+          nickname: applied.value.nickname.trim() || undefined,
+          email: applied.value.email.trim() || undefined,
+          phone: applied.value.phone.trim() || undefined,
+          status: applied.value.status === allStatus ? undefined : applied.value.status as "ACCOUNT_STATUS_NORMAL" | "ACCOUNT_STATUS_BANNED" | "ACCOUNT_STATUS_CANCELLED",
+          page: { page: String(page.value), size: String(pageSize.value) },
+        },
       }),
-      roles.value.length ? Promise.resolve(undefined) : adminApi.roles({ page: 1, size: 1000 }),
+      roles.value.length
+        ? Promise.resolve(undefined)
+        : adminSdk.roles.pageRoles({ pageRolesReq: { page: { page: "1", size: "1000" } } }),
     ]);
-    rows.value = accounts.rows;
-    total.value = accounts.page.total;
-    if (directory) roles.value = directory.rows;
+    if (listRequest.isCurrent(requestID)) {
+      rows.value = (accountPage.rows ?? []).map(mapAccount);
+      total.value = Number(accountPage.page?.total ?? 0);
+      if (rolePage) roles.value = (rolePage.rows ?? []).map(mapRole);
+    }
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : "加载账号目录失败。");
+    if (listRequest.isCurrent(requestID)) toast.error(error instanceof Error ? error.message : "加载账号目录失败。");
   } finally {
-    loading.value = false;
+    if (listRequest.isCurrent(requestID)) loading.value = false;
   }
 }
 function search() {
@@ -207,6 +221,7 @@ function reset() {
   search();
 }
 async function bind(account: Account) {
+  const requestID = bindRequest.begin();
   binding.value = account;
   roleSearch.value = "";
   roleStatusFilter.value = "all";
@@ -215,13 +230,21 @@ async function bind(account: Account) {
   bindingOpen.value = true;
   bindingLoading.value = true;
   try {
-    const assignedRoles = (await adminApi.accountRoles(account.id, { page: 1, size: 1000 })).rows;
-    selected.value = assignedRoles.map((item) => item.role.id);
+    const assignedRoles = await adminSdk.accounts.pageAccountRoles({
+      pageAccountRolesReq: {
+        userId: String(account.id),
+        realm: "LOGIN_REALM_BBS_ADMIN",
+        page: { page: "1", size: "1000" },
+      },
+    });
+    if (bindRequest.isCurrent(requestID)) selected.value = (assignedRoles.rows ?? []).map((item) => Number(item.role?.id ?? 0));
   } catch (error) {
-    bindingOpen.value = false;
-    toast.error(error instanceof Error ? error.message : "加载账号角色失败。");
+    if (bindRequest.isCurrent(requestID)) {
+      bindingOpen.value = false;
+      toast.error(error instanceof Error ? error.message : "加载账号角色失败。");
+    }
   } finally {
-    bindingLoading.value = false;
+    if (bindRequest.isCurrent(requestID)) bindingLoading.value = false;
   }
 }
 function toggleRole(roleID: number, checked: boolean) {
@@ -240,7 +263,13 @@ async function save() {
   saving.value = true;
   try {
     const roleIDs = [...new Set(selected.value)];
-    await adminApi.setAccountRoles(binding.value.id, roleIDs.map((role_id) => ({ role_id })));
+    await adminSdk.accounts.setAccountRoles({
+      setAccountRolesReq: {
+        userId: String(binding.value.id),
+        realm: "LOGIN_REALM_BBS_ADMIN",
+        assignments: roleIDs.map((roleId) => ({ roleId: String(roleId) })),
+      },
+    });
     bindingOpen.value = false;
     toast.success("账号角色已保存。");
   } catch (error) {

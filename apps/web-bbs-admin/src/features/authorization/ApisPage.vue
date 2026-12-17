@@ -4,9 +4,11 @@ import { SButton, SCard, SCheckbox, SDialog, SInput, SSelect, STable, STag, toas
 import { useI18n } from "vue-i18n";
 import DirectoryPagination from "@/components/DirectoryPagination.vue";
 import { directoryTableText } from "@/components/directory-table-text";
-import { adminApi } from "@/services/admin-api";
+import { adminSdk } from "@/services/admin-sdk";
+import { mapApi } from "@/shared/admin-models";
 import type { Api } from "@/shared/types";
 import { usePreferencesStore } from "@/stores/preferences";
+import { createLatestRequest } from "@/shared/latest-request";
 
 defineOptions({ name: "ApisPage" });
 
@@ -16,6 +18,7 @@ const tableContentProps = { style: { width: "max-content", minWidth: "100%" } };
 const preferences = usePreferencesStore();
 const rows = ref<Api[]>([]);
 const loading = ref(false);
+const listRequest = createLatestRequest();
 const filters = ref({ name: "", authorization: allFilter, active: allFilter });
 const applied = ref({ ...filters.value });
 const page = ref(1);
@@ -23,6 +26,8 @@ const total = ref(0);
 const selectedIDs = ref(new Set<number>());
 const deleteOpen = ref(false);
 onDeactivated(() => {
+  listRequest.invalidate();
+  loading.value = false;
   deleteOpen.value = false;
 });
 const deletingIDs = ref<number[]>([]);
@@ -128,25 +133,29 @@ const columns = computed<TableColumn<Api>[]>(() => [
 ]);
 
 async function load() {
+  const requestID = listRequest.begin();
   loading.value = true;
   try {
-    const result = await adminApi.apis({
-      active: applied.value.active === allFilter ? undefined : applied.value.active === "true",
-      authorizationRequired:
-        applied.value.authorization === allFilter ? undefined : applied.value.authorization === "true",
-      name: applied.value.name,
-      page: page.value,
-      size: pageSize.value,
+    const result = await adminSdk.apis.pageAPIs({
+      pageAPIsReq: {
+        page: { page: String(page.value), size: String(pageSize.value) },
+        realm: "LOGIN_REALM_BBS_ADMIN",
+        active: applied.value.active === allFilter ? undefined : applied.value.active === "true",
+        authorizationRequired: applied.value.authorization === allFilter ? undefined : applied.value.authorization === "true",
+        name: applied.value.name.trim() || undefined,
+      },
     });
-    rows.value = result.rows;
-    total.value = result.page.total;
-    for (const row of rows.value) {
-      if (row.active) selectedIDs.value.delete(row.id);
+    if (listRequest.isCurrent(requestID)) {
+      rows.value = (result.rows ?? []).map(mapApi);
+      total.value = Number(result.page?.total ?? 0);
+      for (const row of rows.value) {
+        if (row.active) selectedIDs.value.delete(row.id);
+      }
     }
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : "加载 API 目录失败。");
+    if (listRequest.isCurrent(requestID)) toast.error(error instanceof Error ? error.message : "加载 API 目录失败。");
   } finally {
-    loading.value = false;
+    if (listRequest.isCurrent(requestID)) loading.value = false;
   }
 }
 
@@ -184,7 +193,9 @@ async function deleteApis() {
   deleting.value = true;
   try {
     const ids = [...deletingIDs.value];
-    await adminApi.deleteApis(ids);
+    await adminSdk.apis.deleteAPIs({
+      deleteAPIsReq: { realm: "LOGIN_REALM_BBS_ADMIN", ids: ids.map(String) },
+    });
     deleteOpen.value = false;
     deletingIDs.value = [];
     for (const id of ids) selectedIDs.value.delete(id);

@@ -6,9 +6,11 @@ import { useI18n } from "vue-i18n";
 import DirectoryPagination from "@/components/DirectoryPagination.vue";
 import { directoryTableText } from "@/components/directory-table-text";
 import { adminPermissionTitle } from "@/router/admin-pages";
-import { adminApi } from "@/services/admin-api";
+import { adminSdk } from "@/services/admin-sdk";
+import { mapApi, mapPermission } from "@/shared/admin-models";
 import { LOGIN_REALM, type LoginRealm, type Api, type Permission, type PermissionBase } from "@/shared/types";
 import { usePreferencesStore } from "@/stores/preferences";
+import { createLatestRequest } from "@/shared/latest-request";
 import {
   flattenPermissionTree,
   permissionCheckState,
@@ -28,6 +30,7 @@ const collapsedPermissionIDs = ref(new Set<number>());
 const directoryPermissions = ref<Permission[]>([]);
 const directoryApis = ref<Api[]>([]);
 const loading = ref(false);
+const listRequest = createLatestRequest();
 const filters = ref({ realm: LOGIN_REALM.BBS_ADMIN as LoginRealm, type: allType, route: "", enabled: allType });
 const applied = ref({ ...filters.value });
 const directoryRealm = ref<LoginRealm>();
@@ -48,6 +51,8 @@ const deleteOpen = ref(false);
 const deletingPermission = ref<PermissionBase>();
 const deleting = ref(false);
 onDeactivated(() => {
+  listRequest.invalidate();
+  loading.value = false;
   editorOpen.value = false;
   deleteOpen.value = false;
 });
@@ -293,34 +298,38 @@ function newPermission(): Permission {
 
 async function refreshDirectories(realm: LoginRealm) {
   const [permissions, apis] = await Promise.all([
-    adminApi.permissionTree(realm),
-    adminApi.apis({ realm, page: 1, size: 1000 }),
+    adminSdk.permissions.pagePermissions({ pagePermissionsReq: { realm, page: { page: "1", size: "1000" } } }),
+    adminSdk.apis.pageAPIs({ pageAPIsReq: { realm, page: { page: "1", size: "1000" } } }),
   ]);
-  directoryPermissions.value = permissions;
-  directoryApis.value = apis.rows;
+  directoryPermissions.value = (permissions.rows ?? []).map(mapPermission);
+  directoryApis.value = (apis.rows ?? []).map(mapApi);
   directoryRealm.value = realm;
 }
 
 async function load() {
+  const requestID = listRequest.begin();
   loading.value = true;
   try {
     const directoryRequest = directoryRealm.value === applied.value.realm ? undefined : refreshDirectories(applied.value.realm);
-    const result = await adminApi.permissions({
-      realm: applied.value.realm,
-      route: applied.value.route,
-      page: page.value,
-      size: pageSize.value,
-      type: applied.value.type === allType ? undefined : (applied.value.type as Permission["type"]),
-      enabled: applied.value.enabled === allType ? undefined : applied.value.enabled === "true",
+    const result = await adminSdk.permissions.pagePermissions({
+      pagePermissionsReq: {
+        realm: applied.value.realm,
+        route: applied.value.route.trim() || undefined,
+        page: { page: String(page.value), size: String(pageSize.value) },
+        type: applied.value.type === allType ? undefined : applied.value.type as Permission["type"],
+        enabled: applied.value.enabled === allType ? undefined : applied.value.enabled === "true",
+      },
     });
     await directoryRequest;
-    rows.value = result.rows;
-    collapsedPermissionIDs.value = new Set();
-    total.value = result.page.total;
+    if (listRequest.isCurrent(requestID)) {
+      rows.value = (result.rows ?? []).map(mapPermission);
+      collapsedPermissionIDs.value = new Set();
+      total.value = Number(result.page?.total ?? 0);
+    }
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : "加载权限目录失败。");
+    if (listRequest.isCurrent(requestID)) toast.error(error instanceof Error ? error.message : "加载权限目录失败。");
   } finally {
-    loading.value = false;
+    if (listRequest.isCurrent(requestID)) loading.value = false;
   }
 }
 
@@ -407,14 +416,19 @@ async function savePermission() {
   editorSaving.value = true;
   try {
     const parentID = permissionForm.value.type === "root_menu" ? undefined : permissionForm.value.parent_id || undefined;
-    await adminApi.upsertPermission({
-      ...permissionForm.value,
-      parent_id: parentID,
-      route,
-      description: permissionForm.value.description?.trim() || undefined,
-      icon: permissionForm.value.icon?.trim(),
-      sort: Number(permissionForm.value.sort) || 0,
-      api_ids: selectedApiIDs.value,
+    await adminSdk.permissions.upsertPermission({
+      upsertPermissionReq: {
+        id: String(permissionForm.value.id),
+        realm: permissionForm.value.realm,
+        description: permissionForm.value.description?.trim() || undefined,
+        type: permissionForm.value.type,
+        parentId: parentID === undefined ? undefined : String(parentID),
+        route,
+        icon: permissionForm.value.icon?.trim(),
+        sort: Number(permissionForm.value.sort) || 0,
+        enabled: permissionForm.value.enabled,
+        apiIds: selectedApiIDs.value.map(String),
+      },
     });
     editorOpen.value = false;
     toast.success(t("directory.permissions.saveSuccess"));
@@ -437,7 +451,9 @@ async function deletePermission() {
 
   deleting.value = true;
   try {
-    await adminApi.deletePermission(deletingPermission.value.id, deletingPermission.value.realm);
+    await adminSdk.permissions.deletePermission({
+      deletePermissionReq: { id: String(deletingPermission.value.id), realm: deletingPermission.value.realm },
+    });
     deleteOpen.value = false;
     clearPermissionSelection();
     toast.success(t("directory.permissions.deleteSuccess"));

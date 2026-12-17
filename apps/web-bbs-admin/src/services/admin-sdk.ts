@@ -4,6 +4,17 @@ import {
   AdminRbacAPIService,
   AdminRbacPermissionService,
   AdminRbacRoleService,
+  NotificationEmailDeliveryAdminService,
+  NotificationEmailTemplateAdminService,
+  NotificationEmailAnnouncementAdminService,
+  NotificationLarkWebhookDeliveryAdminService,
+  NotificationLarkWebhookTemplateAdminService,
+  NotificationRuleAdminService,
+  NotificationStationAnnouncementAdminService,
+  NotificationStationDeliveryAdminService,
+  NotificationStationTemplateAdminService,
+  NotificationTencentSMSDeliveryAdminService,
+  NotificationTencentSMSTemplateAdminService,
   SchedulerDelayedTaskAdminService,
   SchedulerScheduledTaskAdminService,
   SystemConfigurationService,
@@ -15,7 +26,7 @@ import { tokenStore } from './token-store';
 const prefix = import.meta.env.VITE_BBS_ADMIN_API_PREFIX || '/api/bbs-admin';
 const anonymousPaths = ['/v1/admin/auth/login', '/v1/admin/auth/refresh-token'];
 
-function tokenPairFromResponse(tokens: {
+export function tokenPairFromResponse(tokens: {
   accessToken?: string;
   refreshToken?: string;
   accessTokenExpiresAt?: Date;
@@ -145,6 +156,17 @@ export const adminSdk = {
   apis: new AdminRbacAPIService(configuration),
   permissions: new AdminRbacPermissionService(configuration),
   roles: new AdminRbacRoleService(configuration),
+  stationTemplates: new NotificationStationTemplateAdminService(configuration),
+  emailTemplates: new NotificationEmailTemplateAdminService(configuration),
+  tencentSMSTemplates: new NotificationTencentSMSTemplateAdminService(configuration),
+  larkWebhookTemplates: new NotificationLarkWebhookTemplateAdminService(configuration),
+  notificationRules: new NotificationRuleAdminService(configuration),
+  stationAnnouncements: new NotificationStationAnnouncementAdminService(configuration),
+  notificationEmailAnnouncements: new NotificationEmailAnnouncementAdminService(configuration),
+  stationDeliveries: new NotificationStationDeliveryAdminService(configuration),
+  emailDeliveries: new NotificationEmailDeliveryAdminService(configuration),
+  tencentSMSDeliveries: new NotificationTencentSMSDeliveryAdminService(configuration),
+  larkWebhookDeliveries: new NotificationLarkWebhookDeliveryAdminService(configuration),
   scheduledTasks: new SchedulerScheduledTaskAdminService(configuration),
   delayedTasks: new SchedulerDelayedTaskAdminService(configuration),
   systemConfiguration: new SystemConfigurationService(configuration),

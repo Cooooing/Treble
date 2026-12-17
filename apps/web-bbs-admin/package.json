@@ -5,19 +5,21 @@
   "description": "Bass BBS 管理端。",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/link-bass-sdk.mjs development && vite --host 0.0.0.0 --port 9527 --strictPort",
-    "build": "node scripts/link-bass-sdk.mjs production && vue-tsc --noEmit && vite build",
+    "dev": "node scripts/install-generated-sdk.mjs bff_bbs_admin development && vite --host 0.0.0.0 --port 9527 --strictPort",
+    "build": "node scripts/install-generated-sdk.mjs bff_bbs_admin production && vue-tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 9527 --strictPort",
-    "lint": "node scripts/link-bass-sdk.mjs development && eslint src --max-warnings 0",
-    "typecheck": "node scripts/link-bass-sdk.mjs development && vue-tsc --noEmit"
+    "lint": "node scripts/install-generated-sdk.mjs bff_bbs_admin development && eslint src --max-warnings 0",
+    "typecheck": "node scripts/install-generated-sdk.mjs bff_bbs_admin development && vue-tsc --noEmit"
   },
   "dependencies": {
+    "@ctrl/golang-template": "2.0.1",
     "@iconify/vue": "5.0.5",
     "@vean/aria": "0.51.5",
     "@vean/theme": "0.51.5",
     "@vean/ui": "0.51.5",
     "@vean/unocss": "0.51.5",
     "pinia": "4.1.0",
+    "vditor": "3.8.12",
     "vue": "3.5.45",
     "vue-i18n": "11.4.16",
     "vue-router": "5.5.0"

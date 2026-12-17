@@ -24,7 +24,7 @@ import { useLayoutStore } from "@/stores/layout";
 import { useNavigationStore, type NavigationNode } from "@/stores/navigation";
 import { useTabStore, type TabItem } from "@/stores/tabs";
 import { usePreferencesStore } from "@/stores/preferences";
-import { adminApi } from "@/services/admin-api";
+import { adminSdk } from "@/services/admin-sdk";
 import type { AppLocale } from "@/locales";
 import { adminPageByPath } from "@/router/admin-pages";
 
@@ -145,7 +145,11 @@ function selectSearchedMenu(event: CustomEvent<{ value?: string }>) {
 
 async function loadAvatar() {
   try {
-    const nextAvatarUrl = await adminApi.currentAvatar();
+    const avatar = await adminSdk.auth.getCurrentAvatar();
+    const rawBody = avatar.rawBody;
+    if (!rawBody?.data) throw new Error("当前管理账号没有头像数据。");
+    const bytes = Uint8Array.from(atob(rawBody.data), (character) => character.charCodeAt(0));
+    const nextAvatarUrl = URL.createObjectURL(new Blob([bytes], { type: rawBody.contentType || "image/png" }));
     if (avatarObjectUrl) URL.revokeObjectURL(avatarObjectUrl);
     avatarObjectUrl = nextAvatarUrl;
     avatarUrl.value = nextAvatarUrl;

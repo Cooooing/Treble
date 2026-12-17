@@ -6,10 +6,12 @@ import { useI18n } from "vue-i18n";
 import DirectoryPagination from "@/components/DirectoryPagination.vue";
 import { directoryTableText } from "@/components/directory-table-text";
 import { adminPermissionTitle } from "@/router/admin-pages";
-import { adminApi } from "@/services/admin-api";
+import { adminSdk } from "@/services/admin-sdk";
+import { mapPermission, mapRole } from "@/shared/admin-models";
 import { LOGIN_REALM, type LoginRealm, type Permission, type Role } from "@/shared/types";
 import { useAuthStore } from "@/stores/auth";
 import { usePreferencesStore } from "@/stores/preferences";
+import { createLatestRequest } from "@/shared/latest-request";
 import {
   flattenPermissionTree,
   permissionCheckState,
@@ -29,6 +31,7 @@ const rows = ref<Role[]>([]);
 const permissions = ref<Permission[]>([]);
 const collapsedPermissionIDs = ref(new Set<number>());
 const loading = ref(false);
+const listRequest = createLatestRequest();
 const allStatus = "__all__";
 const filters = ref({ realm: LOGIN_REALM.BBS_ADMIN as LoginRealm, name: "", enabled: allStatus });
 const applied = ref({ ...filters.value });
@@ -50,6 +53,8 @@ const deleteOpen = ref(false);
 const deletingRole = ref<Role>();
 const deleting = ref(false);
 onDeactivated(() => {
+  listRequest.invalidate();
+  loading.value = false;
   editorOpen.value = false;
   deleteOpen.value = false;
 });
@@ -209,30 +214,46 @@ function isRootRole(role: Role) {
 }
 
 async function load() {
+  const requestID = listRequest.begin();
   loading.value = true;
   try {
-    const [rolePage, permissionTree] = await Promise.all([
-      adminApi.roles({
-        realm: applied.value.realm,
-        name: applied.value.name,
-        enabled: applied.value.enabled === allStatus ? undefined : applied.value.enabled === "true",
-        page: page.value,
-        size: pageSize.value,
+    const [rolePage, permissionTreePage] = await Promise.all([
+      adminSdk.roles.pageRoles({
+        pageRolesReq: {
+          page: { page: String(page.value), size: String(pageSize.value) },
+          realm: applied.value.realm,
+          name: applied.value.name.trim() || undefined,
+          enabled: applied.value.enabled === allStatus ? undefined : applied.value.enabled === "true",
+        },
       }),
       permissionRealm.value === applied.value.realm
         ? Promise.resolve(undefined)
-        : adminApi.permissionTree(applied.value.realm),
+        : (async () => {
+            const size = 1000;
+            const firstPage = await adminSdk.permissions.pagePermissions({
+              pagePermissionsReq: { page: { page: "1", size: String(size) }, realm: applied.value.realm },
+            });
+            const permissionsPageCount = Math.ceil(Number(firstPage.page?.total ?? 0) / size);
+            const remaining = await Promise.all(Array.from({ length: permissionsPageCount - 1 }, (_, index) =>
+              adminSdk.permissions.pagePermissions({
+                pagePermissionsReq: { page: { page: String(index + 2), size: String(size) }, realm: applied.value.realm },
+              }),
+            ));
+            return [...(firstPage.rows ?? []), ...remaining.flatMap((result) => result.rows ?? [])].map(mapPermission);
+          })(),
     ]);
-    rows.value = rolePage.rows;
-    total.value = rolePage.page.total;
-    if (permissionTree) {
-      permissions.value = permissionTree;
-      permissionRealm.value = applied.value.realm;
+    if (listRequest.isCurrent(requestID)) {
+      rows.value = (rolePage.rows ?? []).map(mapRole);
+      total.value = Number(rolePage.page?.total ?? 0);
+      if (permissionTreePage) {
+        permissions.value = permissionTreePage;
+        permissionRealm.value = applied.value.realm;
+      }
     }
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : "加载角色目录失败。");
+    if (listRequest.isCurrent(requestID)) toast.error(error instanceof Error ? error.message : "加载角色目录失败。");
   } finally {
-    loading.value = false;
+    if (listRequest.isCurrent(requestID)) loading.value = false;
   }
 }
 
@@ -276,13 +297,28 @@ async function saveRole() {
 
   editorSaving.value = true;
   try {
-    const saved = await adminApi.upsertRole({ ...roleForm.value, name, description: roleForm.value.description.trim() });
+    const saved = await adminSdk.roles.upsertRole({
+      upsertRoleReq: {
+        id: String(roleForm.value.id),
+        realm: roleForm.value.realm,
+        name,
+        description: roleForm.value.description.trim(),
+        enabled: roleForm.value.enabled,
+      },
+    });
+    const savedRole = mapRole(saved.row ?? {});
     const original = new Set(originalPermissionIDs.value);
     const permissionsChanged =
       selected.value.length !== original.size || selected.value.some((permissionID) => !original.has(permissionID));
     if (permissionsChanged) {
       try {
-        await adminApi.setRolePermissions(saved.id, selected.value, saved.realm);
+        await adminSdk.roles.setRolePermissions({
+          setRolePermissionsReq: {
+            roleId: String(savedRole.id),
+            realm: savedRole.realm,
+            permissionIds: selected.value.map(String),
+          },
+        });
       } catch (error) {
         const message = error instanceof Error ? error.message : "";
         toast.error(`${t("directory.roles.detailsSavedPermissionFailed")}${message ? ` ${message}` : ""}`);
@@ -309,7 +345,9 @@ async function deleteRole() {
 
   deleting.value = true;
   try {
-    await adminApi.deleteRole(deletingRole.value.id, deletingRole.value.realm);
+    await adminSdk.roles.deleteRole({
+      deleteRoleReq: { id: String(deletingRole.value.id), realm: deletingRole.value.realm },
+    });
     deleteOpen.value = false;
     clearRoleSelection();
     toast.success(t("directory.roles.deleteSuccess"));
