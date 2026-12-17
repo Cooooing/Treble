@@ -9,16 +9,10 @@ import { runtimeConfigHandler } from "./src/server/runtimeConfig";
 export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
   const appRoot = path.dirname(fileURLToPath(import.meta.url));
   const sourceRoot = path.join(appRoot, "src");
-  const workspaceRoot = path.resolve(appRoot, "..", "..");
   const env = loadEnv(mode, appRoot);
   const serverEnv = loadEnv(mode, appRoot, "");
   const viteEnv = wrapperEnv(env);
   const isBuild = command === "build";
-  const bassRepoConfig = serverEnv.BASS_REPO || process.env.BASS_REPO;
-  const bassRepo = bassRepoConfig
-    ? path.resolve(workspaceRoot, bassRepoConfig)
-    : path.resolve(workspaceRoot, "..", "Bass");
-  const bbsSdkSource = path.join(bassRepo, "common/proto/gen-sdk/typescript-fetch/bff_bbs/src");
   const bbsBffUrl = new URL(serverEnv.BBS_BFF_URL || "http://127.0.0.1:8001/");
   const realtimeNodeUrl = (serverEnv.REALTIME_NODE_URL || "").replace(/\/$/, "");
   const { VITE_DROP_CONSOLE } = viteEnv;
@@ -36,7 +30,6 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
         "~": path.join(sourceRoot, "components"),
         "@": sourceRoot,
         "#": path.join(sourceRoot, "types"),
-        "@bass/bbs-sdk-fetch": bbsSdkSource,
       },
     },
     server: {
@@ -53,12 +46,7 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
           rewrite: (requestPath) => requestPath.replace(/^\/api\/bbs/, ""),
         },
       },
-      fs: {
-        allow: [appRoot, bassRepo],
-      },
-      watch: {
-        ignored: ["!**/common/proto/gen-sdk/typescript-fetch/bff_bbs/src/**"],
-      },
+      fs: { allow: [appRoot] },
     },
     esbuild: {
       drop: VITE_DROP_CONSOLE ? ["console", "debugger"] : [],
@@ -66,7 +54,7 @@ export default defineConfig(({ command, mode }: ConfigEnv): UserConfig => {
     // Browser and SSR rendering libraries are emitted into dist/server instead of
     // duplicated in the runtime image's node_modules.
     ssr: {
-      noExternal: ["lottie-web", "vditor"],
+      noExternal: ["lottie-web", "vditor", "@bass/bbs-sdk-fetch"],
     },
 
     plugins: [

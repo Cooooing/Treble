@@ -2,13 +2,17 @@
 import { onBeforeUnmount, onMounted, ref, toRefs, watch } from "vue";
 import { pageRequest } from "@/utils/page";
 import { useData } from "vike-vue/useData";
-import type { RespNotification } from "@bass/bbs-sdk-fetch/models/RespNotification";
+import {
+  RespNotificationNotificationTypeEnum,
+  type RespNotification,
+} from "@bass/bbs-sdk-fetch/models/RespNotification";
 import { message } from "@/components/feedback/message";
 import { notifyNotificationRead } from "@/services/notificationState";
 import { fromNow } from "@/utils/date";
 import { bbsClient } from "@/utils/sdk";
 import EmptyState from "@/components/feedback/EmptyState.vue";
 import ErrorState from "@/components/feedback/ErrorState.vue";
+import MarkdownRenderer from "@/components/content/MarkdownRenderer.vue";
 import type { Data } from "./+data.client";
 
 const { rows, error } = toRefs(useData<Data>());
@@ -90,12 +94,25 @@ onBeforeUnmount(() => {
             class="notifications-list__item"
           >
             <span aria-hidden="true" class="notifications-list__marker" />
-            <article>
+            <article class="notifications-list__body">
               <div class="notifications-list__meta">
-                <strong>{{ notification.title || "系统通知" }}</strong>
+                <div class="notifications-list__heading">
+                  <strong>{{ notification.title || "系统通知" }}</strong>
+                  <span
+                    v-if="notification.notificationType === RespNotificationNotificationTypeEnum.NOTIFICATION_TYPE_ADMIN_STATION_ANNOUNCEMENT"
+                    class="notifications-list__announcement"
+                  >
+                    公告
+                  </span>
+                </div>
                 <time v-if="notification.createdAt">{{ fromNow(notification.createdAt) }}</time>
               </div>
-              <p>{{ notification.content || "暂无通知内容。" }}</p>
+              <MarkdownRenderer
+                v-if="notification.notificationType === RespNotificationNotificationTypeEnum.NOTIFICATION_TYPE_ADMIN_STATION_ANNOUNCEMENT"
+                :md="notification.content || ''"
+                class="notifications-list__content vditor-reset"
+              />
+              <p v-else>{{ notification.content || "暂无通知内容。" }}</p>
             </article>
           </li>
         </ul>
@@ -152,8 +169,8 @@ onBeforeUnmount(() => {
   position: relative;
   display: grid;
   grid-template-columns: 8px minmax(0, 1fr);
-  gap: 12px;
-  padding: 17px 20px;
+  gap: 14px;
+  padding: 18px 22px;
   border-top: 1px solid var(--layer-border-color);
   background: var(--layer-background-color);
   transition: background-color 160ms ease;
@@ -164,9 +181,10 @@ onBeforeUnmount(() => {
 }
 
 .notifications-list__marker {
+  align-self: start;
   width: 8px;
   height: 8px;
-  margin-top: 6px;
+  margin-top: 7px;
   border-radius: 50%;
   background: var(--link-color);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--link-color) 14%, transparent);
@@ -177,18 +195,31 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 
+.notifications-list__body {
+  min-width: 0;
+}
+
 .notifications-list__meta {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 20px;
+}
+
+.notifications-list__heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
 }
 
 .notifications-list__meta strong {
   min-width: 0;
   color: var(--text-color);
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  overflow-wrap: anywhere;
 }
 
 .notifications-list__meta time {
@@ -198,12 +229,28 @@ onBeforeUnmount(() => {
   line-height: 18px;
 }
 
+.notifications-list__announcement {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--link-color) 24%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--link-color) 9%, var(--layer-background-color));
+  color: var(--link-color);
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .notifications-list__item p {
-  margin: 5px 0 0;
+  margin: 7px 0 0;
   color: var(--text-gray-color);
   font-size: 13px;
-  line-height: 20px;
+  line-height: 22px;
   overflow-wrap: anywhere;
+}
+
+.notifications-list__content {
+  margin-top: 7px;
+  color: var(--text-gray-color);
 }
 
 .notifications-list__item--read strong,
@@ -236,6 +283,11 @@ onBeforeUnmount(() => {
   color: #aeb8c2;
 }
 
+:global(html[data-theme="dark"]) .notifications-list__announcement {
+  border-color: color-mix(in srgb, var(--link-color) 35%, transparent);
+  background: color-mix(in srgb, var(--link-color) 16%, var(--layer-background-color));
+}
+
 @media (max-width: 768px) {
   .notifications-page {
     padding: 10px 0;
@@ -243,14 +295,22 @@ onBeforeUnmount(() => {
 
   .notifications-panel__header,
   .notifications-list__item {
-    padding-right: 14px;
-    padding-left: 14px;
+    padding-right: 15px;
+    padding-left: 15px;
   }
 
   .notifications-list__meta {
     align-items: flex-start;
     flex-direction: column;
-    gap: 2px;
+    gap: 4px;
+  }
+
+  .notifications-list__heading {
+    flex-wrap: wrap;
+  }
+
+  .notifications-list__meta time {
+    font-size: 11px;
   }
 }
 </style>

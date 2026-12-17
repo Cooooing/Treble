@@ -13,9 +13,7 @@
     "paths": {
       "~/*": ["./src/components/*"],
       "@/*": ["./src/*"],
-      "#/*": ["./src/types/*"],
-      "@bass/bbs-sdk-fetch": ["../../../Bass/common/proto/gen-sdk/typescript-fetch/bff_bbs/src/index.ts"],
-      "@bass/bbs-sdk-fetch/*": ["../../../Bass/common/proto/gen-sdk/typescript-fetch/bff_bbs/src/*"]
+      "#/*": ["./src/types/*"]
     }
   },
   "exclude": ["dist"]
